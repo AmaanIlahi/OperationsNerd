@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accounting as a
-from test_ledger import chart, rejected
+from test_ledger import chart, rejected, ensure_test_cash
 
 TMP = tempfile.TemporaryDirectory(prefix="accounting_reports_", ignore_cleanup_errors=True)
 
@@ -30,6 +30,10 @@ def books(name: str) -> sqlite3.Connection:
 
 
 def bank(conn) -> int:
+    if a.basics_enabled(conn):
+        gen = a.default_fund_id(conn)
+        cash_id = a.account_by_code(conn, "1000")["account_id"]
+        a.map_cash_account(conn, f"reports:map:{id(conn)}", cash_id, gen)
     return a.account_by_code(conn, "1000")["account_id"]
 
 
@@ -44,8 +48,14 @@ def a_year(conn) -> dict:
     """
     customer = a.add_customer(conn, "c1", "Northgate Offices")
     supplier = a.add_supplier(conn, "s1", "Dockside Roastery")
-    a.post_journal_entry(conn, "capital", "2026-01-01", "Opening capital", [
-        {"account_code": "1000", "debit_cents": 500_000}, {"account_code": "3000", "credit_cents": 500_000}])
+    gen = a.default_fund_id(conn) if a.basics_enabled(conn) else None
+    if gen is not None:
+        a.map_cash_account(conn, "year:map", a.account_by_code(conn, "1000")["account_id"], gen)
+    cap_lines = [{"account_code": "1000", "debit_cents": 500_000}, {"account_code": "3000", "credit_cents": 500_000}]
+    if gen is not None:
+        for line in cap_lines:
+            line["fund_id"] = gen
+    a.post_journal_entry(conn, "capital", "2026-01-01", "Opening capital", cap_lines)
 
     def invoice(number, date, due, cents, key):
         draft = a.create_invoice(conn, f"inv:{key}", customer["id"], number, date, [
@@ -323,6 +333,7 @@ def test_ap_aging_groups_by_supplier():
 
 def test_a_part_paid_document_is_aged_at_what_is_left():
     conn = books("aging_part")
+    ensure_test_cash(conn)
     supplier = a.add_supplier(conn, "s", "Dockside Roastery")
     draft = a.create_bill(conn, "bill", supplier["id"], "DR-1", "2026-04-01", [
         {"description": "Supplies", "unit_price_cents": 50_000, "account_code": "5000"}], due_date="2026-04-30")

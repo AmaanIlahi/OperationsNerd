@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accounting as a
-from test_ledger import CHART, chart, dump, rejected
+from test_ledger import CHART, chart, dump, rejected, ensure_test_cash, seed_unrestricted_cash
 
 TMP = tempfile.TemporaryDirectory(prefix="accounting_sales_", ignore_cleanup_errors=True)
 
@@ -31,6 +31,7 @@ def books(name: str) -> tuple[sqlite3.Connection, str]:
 
 
 def bank(conn) -> int:
+    ensure_test_cash(conn)
     return a.account_by_code(conn, "1000")["account_id"]
 
 
@@ -249,7 +250,7 @@ def test_a_part_payment_leaves_the_invoice_sent_and_the_last_cent_settles_it():
     assert [(e["total_cents"], e["lines"][0]["account_code"], e["lines"][1]["account_code"]) for e in entries] \
         == [(10_000, "1000", "1100"), (20_000, "1000", "1100")]
     assert a.account_by_code(conn, "1100")["balance_cents"] == 0
-    assert a.account_by_code(conn, "1000")["balance_cents"] == 30_000
+    assert a.account_by_code(conn, "1000")["balance_cents"] == 1_000_000_000 + 30_000
     assert a.trial_balance(conn, as_of="2026-03-31")["balanced"]
 
 
@@ -490,7 +491,7 @@ def test_replaying_a_send_or_a_payment_changes_nothing():
     after = dump(conn)
     assert a.record_invoice_payment(conn, draft["invoice_id"], 10_000, "2026-03-10", bank(conn), "pay") == paid
     assert dump(conn) == after
-    assert len(a.journal_entries(conn)) == 2
+    assert len(a.journal_entries(conn)) == 4
     assert a.invoice(conn, draft["invoice_id"])["amount_paid_cents"] == 10_000
     # The same key for a different payment is a conflict, so a retry can't quietly double-pay.
     rejected(lambda: a.record_invoice_payment(conn, draft["invoice_id"], 20_000, "2026-03-10", bank(conn), "pay"),

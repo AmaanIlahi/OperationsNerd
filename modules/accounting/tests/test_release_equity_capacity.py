@@ -20,6 +20,7 @@ def books():
                        ('1500', 'asset'), ('3300', 'equity')]:
         ids[code] = a.add_account(conn, 'account:'+code, code, 'Test '+code, kind)['account_id']
     fid = a.add_fund(conn, 'fund', 'TEMP', 'Temporary restriction', 'temporarily_restricted')['fund_id']
+    a.map_cash_account(conn, 'map:cash', ids['1000'], fid)
     a.record_grant_receipt(conn, 'grant', fid, DATE, 100_000, ids['1000'], ids['4000'], 'Synthetic grant')
     yield conn, ids, fid
     conn.close()

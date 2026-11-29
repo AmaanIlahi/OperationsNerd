@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accounting as a
-from test_ledger import chart, dump, rejected
+from test_ledger import chart, dump, rejected, ensure_test_cash
 
 TMP = tempfile.TemporaryDirectory(prefix="accounting_purchases_", ignore_cleanup_errors=True)
 
@@ -29,6 +29,7 @@ def books(name: str) -> tuple[sqlite3.Connection, str]:
 
 
 def bank(conn) -> int:
+    ensure_test_cash(conn)
     return a.account_by_code(conn, "1000")["account_id"]
 
 
@@ -166,7 +167,7 @@ def test_paying_a_bill_debits_payables_and_credits_the_account_it_came_from():
     assert [(line["debit_cents"], line["credit_cents"]) for line in entries[0]["lines"]] == [(0, 7_000),
                                                                                               (7_000, 0)]
     assert a.account_by_code(conn, "2100")["balance_cents"] == 0
-    assert a.account_by_code(conn, "1000")["balance_cents"] == -27_000      # the money has gone out
+    assert a.account_by_code(conn, "1000")["balance_cents"] == 1_000_000_000 - 27_000
     assert a.trial_balance(conn, as_of="2026-03-31")["balanced"]
 
 
@@ -186,6 +187,7 @@ def test_a_bill_is_received_once_and_only_a_received_bill_is_paid():
 
 def test_money_leaves_only_an_active_asset_account_that_isn_t_receivables():
     conn, _ = books("source_account")
+    ensure_test_cash(conn)
     supplier = a_supplier(conn, "Dockside Roastery")
     bill = received_bill(conn, supplier["id"])
     for code in ("1100", "5000", "2100"):
@@ -243,6 +245,7 @@ def test_bills_are_listed_by_due_date_and_overdue_is_derived():
 
 def test_raw_sql_can_t_fake_a_bill_s_entry_or_its_payment():
     conn, _ = books("raw_bill")
+    ensure_test_cash(conn)
     supplier = a_supplier(conn, "Dockside Roastery")
     draft = a_bill(conn, supplier["id"])
     unrelated = a.post_journal_entry(conn, "manual", "2026-03-01", "Nothing to do with the bill", [
@@ -405,7 +408,7 @@ def test_replaying_a_bill_command_changes_nothing():
     assert dump(conn) == after
     voided = a.void_bill(conn, a_bill(conn, supplier["id"], "DR-2", key="b2")["bill_id"], "mistake", "void")
     assert a.void_bill(conn, voided["bill_id"], "mistake", "void") == voided
-    assert len(a.journal_entries(conn)) == 2
+    assert len(a.journal_entries(conn)) == 4
 
 
 if __name__ == "__main__":
