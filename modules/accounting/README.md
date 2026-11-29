@@ -20,6 +20,7 @@ modules/accounting/
   migrations/0002_sales_and_purchases.sql
   migrations/0003_document_entries.sql
   migrations/0004_fund_accounting.sql
+  migrations/0005_accounting_basics.sql
   api.py                 FastAPI router, /accounting/... (local dev only, see below)
   frontend/index.html    read-only dashboard at /accounting/ui
   demo_cafe.py           walkthrough for a small cafe
@@ -427,7 +428,11 @@ entered twice, and reads all five reports back out of the journal.
   post a manual entry.
 - **No editing a draft.** A wrong draft is voided and re-entered (the lines are
   immutable, which is what keeps the totals honest).
-- **No bank reconciliation, no statement import, no attachments.**
+- **Bank reconciliation, CSV import, budgets, fixed assets, tax tags, cash-flow / expense / tax-summary
+  reports, payment-reminder lists, subledger views, auto-approve thresholds, and auto-reversing entries**
+  ship in migration `0005_accounting_basics.sql` (see `basics_impl.py` and new tests in
+  `test_accounting_basics.py`). Suspendable fund/cash rules with an audit trail remain educational,
+  not a full compliance product.
 - **No users or roles**, so nothing records who posted an entry beyond the
   memo, and no approval is needed to post one.
 - Backups aren't pruned.

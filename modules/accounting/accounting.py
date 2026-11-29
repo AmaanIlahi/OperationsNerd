@@ -125,6 +125,10 @@ DOCUMENT_STATUSES = ("draft", "sent", "paid", "void")
 FUND_RESTRICTION_TYPES = ("unrestricted", "temporarily_restricted", "permanently_restricted")
 # Restriction types that count as "with donor restrictions" on the statement of activities.
 RESTRICTED_FUND_TYPES = ("temporarily_restricted", "permanently_restricted")
+TAX_CATEGORIES = ("taxable", "exempt", "sales_tax", "none")
+CONSTRAINT_RULES = ("non_negative_cash", "restricted_fund_capacity", "cash_fund_mapping")
+BANK_IMPORT_LINE_STATUSES = ("pending", "posted", "ignored")
+RECONCILIATION_STATUSES = ("open", "completed")
 # Fields add_customer / add_supplier take, and update_customer / update_supplier may change.
 PARTY_FIELDS = ("name", "email", "phone", "billing_address", "payment_terms_days", "terms", "notes")
 UPDATABLE_PARTY_FIELDS = PARTY_FIELDS + ("is_active",)
@@ -154,6 +158,18 @@ class Unbalanced(AccountingError):
 
 class InsufficientFundBalance(AccountingError):
     """A restricted fund does not have enough available balance for the spending requested."""
+
+
+class NegativeCash(AccountingError):
+    """A journal entry would make cash negative for a fund."""
+
+
+class UnmappedCash(AccountingError):
+    """Restricted spending was attempted from an unmapped cash account."""
+
+
+class ApprovalRequired(AccountingError):
+    """A payment exceeds the configured auto-approve threshold."""
 
 
 class SchemaTampered(AccountingError):
@@ -288,10 +304,19 @@ def add_account(conn, idempotency_key: str, code: str, name: str, account_type: 
             taken = conn.execute("SELECT id, code FROM acct_accounts WHERE role = ?", (role,)).fetchone()
             if taken:
                 raise InvalidState(f"account {taken['code']} is already the {role} account")
-        account_id = conn.execute("""INSERT INTO acct_accounts (code, name, account_type, role, notes,
-                                                                idempotency_key)
-                                     VALUES (?, ?, ?, ?, ?, ?)""",
-                                  (code, name, account_type, role, notes, idempotency_key)).lastrowid
+        is_cash = 0
+        if basics_enabled(conn) and account_type == "asset" and role is None and code in ("1000", "1010"):
+            is_cash = 1
+        if basics_enabled(conn):
+            account_id = conn.execute("""INSERT INTO acct_accounts (code, name, account_type, role, notes,
+                                                                    is_cash, idempotency_key)
+                                         VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                                      (code, name, account_type, role, notes, is_cash, idempotency_key)).lastrowid
+        else:
+            account_id = conn.execute("""INSERT INTO acct_accounts (code, name, account_type, role, notes,
+                                                                    idempotency_key)
+                                         VALUES (?, ?, ?, ?, ?, ?)""",
+                                      (code, name, account_type, role, notes, idempotency_key)).lastrowid
         return account(conn, account_id)
 
     payload = {"code": code, "name": name, "account_type": account_type, "role": role, "notes": notes}
@@ -309,6 +334,8 @@ def update_account(conn, account_id: int, changes: dict, idempotency_key: str) -
     if not isinstance(changes, dict) or not changes:
         raise ValueError("changes must be a non-empty dict of fields")
     allowed = ("name", "notes", "is_active")
+    if basics_enabled(conn):
+        allowed = allowed + ("is_cash", "cash_fund_id", "tax_category")
     unknown = set(changes) - set(allowed)
     if unknown:
         raise ValueError(f"these fields can't be updated: {', '.join(sorted(unknown))}; "
@@ -321,6 +348,18 @@ def update_account(conn, account_id: int, changes: dict, idempotency_key: str) -
     if "is_active" in changes:
         _bool("is_active", changes["is_active"])
         clean["is_active"] = int(changes["is_active"])
+    if "is_cash" in changes:
+        _bool("is_cash", changes["is_cash"])
+        clean["is_cash"] = int(changes["is_cash"])
+    if "cash_fund_id" in changes:
+        if changes["cash_fund_id"] is not None:
+            _positive_int("cash_fund_id", changes["cash_fund_id"])
+        clean["cash_fund_id"] = changes["cash_fund_id"]
+    if "tax_category" in changes:
+        if changes["tax_category"] is not None:
+            if changes["tax_category"] not in TAX_CATEGORIES:
+                raise ValueError(f"tax_category must be one of {', '.join(TAX_CATEGORIES)}")
+        clean["tax_category"] = changes["tax_category"]
 
     def work():
         current = _account_row(conn, account_id)
@@ -922,10 +961,13 @@ def journal_entry(conn, entry_id: int) -> dict:
                                 FROM acct_journal_lines l JOIN acct_accounts a ON a.id = l.account_id
                                 WHERE l.entry_id = ? ORDER BY l.line_no""", (entry_id,))
     reversed_by = conn.execute("SELECT id FROM acct_journal_entries WHERE reverses_id = ?", (entry_id,)).fetchone()
-    return {"entry_id": row["id"], "entry_date": row["entry_date"], "memo": row["memo"], "source": row["source"],
-            "source_ref": row["source_ref"], "total_cents": row["total_cents"], "reverses_id": row["reverses_id"],
-            "reversed_by_id": reversed_by["id"] if reversed_by else None,
-            "lines": [dict(line) for line in lines]}
+    out = {"entry_id": row["id"], "entry_date": row["entry_date"], "memo": row["memo"], "source": row["source"],
+           "source_ref": row["source_ref"], "total_cents": row["total_cents"], "reverses_id": row["reverses_id"],
+           "reversed_by_id": reversed_by["id"] if reversed_by else None,
+           "lines": [dict(line) for line in lines]}
+    if "auto_reverse_on" in row.keys():
+        out["auto_reverse_on"] = row["auto_reverse_on"]
+    return out
 
 
 def journal_entries(conn, from_date: str | None = None, to_date: str | None = None, source: str | None = None,
@@ -1482,7 +1524,7 @@ def _entry_line(account_id, side, amount_cents, memo=None, fund_id=None) -> dict
 
 
 def _insert_entry(conn, entry_date, memo, source, source_ref, lines, idempotency_key, reverses_id=None,
-                  skip_restricted_check=False) -> int:
+                  skip_restricted_check=False, auto_reverse_on: str | None = None) -> int:
     """Writes the lines, then the entry row that closes them. The database checks that debits equal
     credits and that both equal the total (migration 0001), so this can't leave the books unbalanced
     even if the caller's arithmetic is wrong."""
@@ -1498,8 +1540,10 @@ def _insert_entry(conn, entry_date, memo, source, source_ref, lines, idempotency
     if funds_on:
         # Per-fund balance before the database trigger fires, so overspend can raise a clear error.
         _check_entry_funds_balanced(lines)
-        if not skip_restricted_check:
-            _check_restricted_fund_spending(conn, lines, entry_date, source)
+    if basics_enabled(conn):
+        check_entry_controls(conn, lines, entry_date, source, skip_restricted_check=skip_restricted_check)
+    elif funds_on and not skip_restricted_check:
+        _check_restricted_fund_spending(conn, lines, entry_date, source)
     # The entry row comes last (see 0001), so its id is chosen here. BEGIN IMMEDIATE holds the write
     # lock, so no other writer can take it meanwhile.
     entry_id = _next_id(conn, "acct_journal_entries")
@@ -1518,15 +1562,27 @@ def _insert_entry(conn, entry_date, memo, source, source_ref, lines, idempotency
                             VALUES (?, ?, ?, ?, ?, ?)""",
                          (entry_id, line_no, line["account_id"], line.get("debit_cents", 0),
                           line.get("credit_cents", 0), line.get("memo")))
-    conn.execute("""INSERT INTO acct_journal_entries (id, entry_date, memo, source, source_ref, total_cents,
-                                                      reverses_id, idempotency_key)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                 (entry_id, entry_date, memo, source, source_ref, debits, reverses_id, idempotency_key))
+    if basics_enabled(conn) and auto_reverse_on is not None:
+        _date("auto_reverse_on", auto_reverse_on)
+        conn.execute("""INSERT INTO acct_journal_entries (id, entry_date, memo, source, source_ref, total_cents,
+                                                          reverses_id, idempotency_key, auto_reverse_on)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (entry_id, entry_date, memo, source, source_ref, debits, reverses_id, idempotency_key,
+                      auto_reverse_on))
+    else:
+        conn.execute("""INSERT INTO acct_journal_entries (id, entry_date, memo, source, source_ref, total_cents,
+                                                          reverses_id, idempotency_key)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (entry_id, entry_date, memo, source, source_ref, debits, reverses_id, idempotency_key))
     if funds_on:
         # Check the inserted state while _run still owns the transaction. An
         # entry affordable on its own date can invalidate an existing later
         # spend. A later receipt must not hide an intermediate deficit.
-        _check_future_restricted_balances(conn, lines, entry_date, default_fund)
+        if not basics_enabled(conn) or constraint_enforced(conn, "restricted_fund_capacity"):
+            if not skip_restricted_check:
+                _check_future_restricted_balances(conn, lines, entry_date, default_fund)
+    if basics_enabled(conn):
+        check_entry_controls(conn, lines, entry_date, source, skip_restricted_check=True, after_insert=True)
     return entry_id
 
 
@@ -1738,16 +1794,30 @@ def _fund_dict(conn, row, as_of=None) -> dict:
 
 def _fund_capital_spent(conn, fund_id, as_of) -> int:
     """Net debits on non-cash asset accounts (capital purchases charged to a restricted fund)."""
-    bank = conn.execute("SELECT id FROM acct_accounts WHERE code = '1000'").fetchone()
-    bank_id = bank["id"] if bank else -1
-    rows = conn.execute("""SELECT COALESCE(SUM(l.debit_cents), 0) AS debits,
-                                  COALESCE(SUM(l.credit_cents), 0) AS credits
-                           FROM acct_journal_lines l
-                           JOIN acct_journal_entries e ON e.id = l.entry_id
-                           JOIN acct_accounts a ON a.id = l.account_id
-                           WHERE l.fund_id = ? AND e.entry_date <= ? AND a.account_type = 'asset'
-                                 AND a.id <> ? AND a.role IS NULL
-                           GROUP BY a.id""", (fund_id, as_of, bank_id))
+    if basics_enabled(conn):
+        cash_ids = {r["id"] for r in conn.execute("SELECT id FROM acct_accounts WHERE is_cash = 1")}
+        if not cash_ids:
+            cash_ids = {-1}
+        marks = ",".join("?" * len(cash_ids))
+        rows = conn.execute(f"""SELECT COALESCE(SUM(l.debit_cents), 0) AS debits,
+                                       COALESCE(SUM(l.credit_cents), 0) AS credits
+                                FROM acct_journal_lines l
+                                JOIN acct_journal_entries e ON e.id = l.entry_id
+                                JOIN acct_accounts a ON a.id = l.account_id
+                                WHERE l.fund_id = ? AND e.entry_date <= ? AND a.account_type = 'asset'
+                                      AND a.is_cash = 0 AND a.id NOT IN ({marks}) AND a.role IS NULL
+                                GROUP BY a.id""", (fund_id, as_of, *cash_ids))
+    else:
+        bank = conn.execute("SELECT id FROM acct_accounts WHERE code = '1000'").fetchone()
+        bank_id = bank["id"] if bank else -1
+        rows = conn.execute("""SELECT COALESCE(SUM(l.debit_cents), 0) AS debits,
+                                      COALESCE(SUM(l.credit_cents), 0) AS credits
+                               FROM acct_journal_lines l
+                               JOIN acct_journal_entries e ON e.id = l.entry_id
+                               JOIN acct_accounts a ON a.id = l.account_id
+                               WHERE l.fund_id = ? AND e.entry_date <= ? AND a.account_type = 'asset'
+                                     AND a.id <> ? AND a.role IS NULL
+                               GROUP BY a.id""", (fund_id, as_of, bank_id))
     return sum(max(0, row["debits"] - row["credits"]) for row in rows)
 
 
@@ -1820,18 +1890,24 @@ def _check_restricted_fund_spending(conn, lines, entry_date, source=None) -> Non
     default_fund = default_fund_id(conn)
     pending = {}  # fund_id -> extra expense debits in this entry
     account_types = {}
-    bank = conn.execute("SELECT id FROM acct_accounts WHERE code = '1000'").fetchone()
-    bank_id = bank["id"] if bank else None
-    count_asset = source in ("manual", "bill")
+    cash_ids = ({r["id"] for r in conn.execute("SELECT id FROM acct_accounts WHERE is_cash = 1")}
+                if basics_enabled(conn) else set())
+    if not cash_ids and not basics_enabled(conn):
+        bank = conn.execute("SELECT id FROM acct_accounts WHERE code = '1000'").fetchone()
+        if bank:
+            cash_ids = {bank["id"]}
+    count_asset = source in ("manual", "bill", "bank_import", "auto_payment", "bill_payment")
     for line in lines:
         fid = line.get("fund_id", default_fund)
         if not line.get("debit_cents"):
             continue
         if line["account_id"] not in account_types:
             row = _account_row(conn, line["account_id"])
-            account_types[line["account_id"]] = (row["account_type"], row["role"])
-        kind, role = account_types[line["account_id"]]
-        capital_debit = (count_asset and kind == "asset" and line["account_id"] != bank_id and role is None)
+            account_types[line["account_id"]] = (row["account_type"], row["role"], bool(row["is_cash"])
+                                                 if "is_cash" in row.keys() else False)
+        kind, role, is_cash = account_types[line["account_id"]]
+        capital_debit = (count_asset and kind == "asset" and not is_cash
+                         and line["account_id"] not in cash_ids and role is None)
         if kind == "expense" or capital_debit:
             pending[fid] = pending.get(fid, 0) + line.get("debit_cents", 0)
     for fid, extra in pending.items():
@@ -1983,7 +2059,9 @@ def _run(conn, idempotency_key, command, payload, work):
 
 
 _KEYED_TABLES = ("acct_commands", "acct_accounts", "acct_journal_entries", "acct_customers", "acct_suppliers",
-                 "acct_invoices", "acct_invoice_payments", "acct_bills", "acct_bill_payments")
+                 "acct_invoices", "acct_invoice_payments", "acct_bills", "acct_bill_payments",
+                 "acct_constraint_events", "acct_bank_imports", "acct_bank_reconciliations", "acct_budgets",
+                 "acct_fixed_assets")
 
 
 def _key_taken(conn, key) -> bool:
@@ -2060,6 +2138,7 @@ def _cents(name, value, allow_zero=False):
         raise ValueError(f"{name} must be {'at least 0' if allow_zero else 'more than 0'} cents, got {value}")
     if value > MAX_CENTS:
         raise ValueError(f"{name} must be at most {MAX_CENTS} cents, got {value}")
+    return value
 
 
 def _lookup_id(what, value):
@@ -2078,3 +2157,19 @@ def _date(name, value):
         ok = False
     if not ok:
         raise ValueError(f"{name} must be a date as 'YYYY-MM-DD', got {value!r}")
+
+
+def _bind_basics_impl():
+    """Expose migration 0005 commands on this module (loaded by path like migrate.py)."""
+    name = "accounting_basics_impl"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().with_name("basics_impl.py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    else:
+        module = sys.modules[name]
+    module._bind(globals())
+
+
+_bind_basics_impl()
