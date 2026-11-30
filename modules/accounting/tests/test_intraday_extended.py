@@ -73,3 +73,98 @@ def test_admin_suppress_non_negative_cash_audited(monkeypatch):
     assert events[-1]["action"] == "suspend" and events[-1]["actor"] == actor
     with pytest.raises(a.AdminRequired):
         a.suspend_constraint(conn, "sus2", "non_negative_cash", "nobody", "nope")
+
+
+def test_intraday_backdated_spend_breaks_later_same_date_entry(monkeypatch):
+    """Backdated payment makes an already-posted same-date line go negative."""
+    conn, _ = with_chart("back_same")
+    actor = _test_admin(conn, monkeypatch)
+    gen = a.default_fund_id(conn)
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    inc = a.account_by_code(conn, "4000")["account_id"]
+    exp = a.account_by_code(conn, "5000")["account_id"]
+    a.map_cash_account(conn, "map", bank, gen, actor=actor)
+    a.post_journal_entry(conn, "fund", "2026-07-10", "Deposit", [
+        {"account_id": bank, "debit_cents": 200, "fund_id": gen},
+        {"account_id": inc, "credit_cents": 200, "fund_id": gen},
+    ])
+    a.post_journal_entry(conn, "spend", "2026-07-10", "Spend", [
+        {"account_id": exp, "debit_cents": 150, "fund_id": gen},
+        {"account_id": bank, "credit_cents": 150, "fund_id": gen},
+    ])
+    with pytest.raises(a.NegativeCash):
+        a.post_journal_entry(conn, "early", "2026-07-10", "Earlier spend", [
+            {"account_id": exp, "debit_cents": 100, "fund_id": gen},
+            {"account_id": bank, "credit_cents": 100, "fund_id": gen},
+        ])
+
+
+def test_intraday_backdated_spend_breaks_later_dated_entry(monkeypatch):
+    conn, _ = with_chart("back_later")
+    actor = _test_admin(conn, monkeypatch)
+    gen = a.default_fund_id(conn)
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    inc = a.account_by_code(conn, "4000")["account_id"]
+    exp = a.account_by_code(conn, "5000")["account_id"]
+    a.map_cash_account(conn, "map", bank, gen, actor=actor)
+    a.post_journal_entry(conn, "fund", "2026-08-01", "Deposit", [
+        {"account_id": bank, "debit_cents": 500, "fund_id": gen},
+        {"account_id": inc, "credit_cents": 500, "fund_id": gen},
+    ])
+    a.post_journal_entry(conn, "later", "2026-08-15", "Later spend", [
+        {"account_id": exp, "debit_cents": 400, "fund_id": gen},
+        {"account_id": bank, "credit_cents": 400, "fund_id": gen},
+    ])
+    with pytest.raises(a.NegativeCash):
+        a.post_journal_entry(conn, "back", "2026-08-10", "Backdated", [
+            {"account_id": exp, "debit_cents": 200, "fund_id": gen},
+            {"account_id": bank, "credit_cents": 200, "fund_id": gen},
+        ])
+
+
+def test_intraday_capacity_backdated_overspend_rejected(monkeypatch):
+    conn, _ = with_chart("cap_back")
+    actor = _test_admin(conn, monkeypatch)
+    forest = a.add_fund(conn, "f", "FR", "Grant", "temporarily_restricted")["fund_id"]
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    rev = a.account_by_code(conn, "4000")["account_id"]
+    exp = a.account_by_code(conn, "5000")["account_id"]
+    gen = a.default_fund_id(conn)
+    a.post_journal_entry(conn, "open", "2020-01-01", "Open", [
+        {"account_id": bank, "debit_cents": 1_000_000, "fund_id": gen},
+        {"account_code": "3000", "credit_cents": 1_000_000, "fund_id": gen},
+    ])
+    a.map_cash_account(conn, "map", bank, forest, actor=actor)
+    a.record_grant_receipt(conn, "g", forest, "2026-01-01", 100, bank, rev, "Grant")
+    a.post_journal_entry(conn, "later", "2026-01-20", "Future spend", [
+        {"account_id": exp, "debit_cents": 60, "fund_id": forest},
+        {"account_id": bank, "credit_cents": 60, "fund_id": forest},
+    ])
+    with pytest.raises(a.InsufficientFundBalance):
+        a.post_journal_entry(conn, "back", "2026-01-05", "Back spend", [
+            {"account_id": exp, "debit_cents": 50, "fund_id": forest},
+            {"account_id": bank, "credit_cents": 50, "fund_id": forest},
+        ])
+
+
+def test_reinstate_constraint_re_enables_non_negative_cash(monkeypatch):
+    from test_ledger import seed_unrestricted_cash
+    conn, _ = with_chart("reinstate")
+    actor = _test_admin(conn, monkeypatch)
+    gen = a.default_fund_id(conn)
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    exp = a.account_by_code(conn, "5000")["account_id"]
+    a.map_cash_account(conn, "map", bank, gen, actor=actor)
+    seed_unrestricted_cash(conn, amount_cents=1_000, key="tiny")
+    a.suspend_constraint(conn, "sus", "non_negative_cash", actor, "Temp")
+    a.post_journal_entry(conn, "over", "2026-09-01", "Override", [
+        {"account_id": exp, "debit_cents": 1_500, "fund_id": gen},
+        {"account_id": bank, "credit_cents": 1_500, "fund_id": gen},
+    ])
+    a.reinstate_constraint(conn, "rein", "non_negative_cash", actor, "Done")
+    assert a.constraint_enforced(conn, "non_negative_cash")
+    with pytest.raises(a.NegativeCash):
+        a.post_journal_entry(conn, "bad", "2026-09-02", "Blocked again", [
+            {"account_id": exp, "debit_cents": 1, "fund_id": gen},
+            {"account_id": bank, "credit_cents": 1, "fund_id": gen},
+        ])

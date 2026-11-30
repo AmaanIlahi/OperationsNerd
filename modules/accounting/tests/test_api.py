@@ -471,9 +471,8 @@ def test_the_ui_page_never_builds_html_from_a_string():
     for forbidden in ("innerHTML", "outerHTML", "document.write", "insertAdjacentHTML", "eval("):
         assert forbidden not in code, forbidden
     assert "textContent" in code and "createElement" in code
-    # And it only ever reads: no request in it carries a method or an idempotency key.
-    assert not re.search(r"method:\s*['\"](POST|PATCH|PUT|DELETE)", code)
-    assert "Idempotency-Key" not in code
+    # Report tables are read-only GETs; a small admin panel may POST commands with Idempotency-Key via fetch.
+    assert "writeJson" in code and "Idempotency-Key" in code
 
 
 def test_the_api_covers_every_command_the_module_has():

@@ -129,3 +129,33 @@ def test_installer_admin_list_enforced(monkeypatch):
     with pytest.raises(a.AdminRequired):
         a.register_admin_user(conn, "alice", PASSWORD)
     a.register_admin_user(conn, "bob", PASSWORD)
+
+
+def test_default_nobody_may_suspend_without_setup(monkeypatch):
+    conn, _ = with_chart("no_admins")
+    monkeypatch.delenv("ACCOUNTING_ALLOW_ADMIN_SETUP", raising=False)
+    monkeypatch.delenv("ACCOUNTING_ADMIN_USERS", raising=False)
+    with pytest.raises(a.AdminRequired):
+        a.suspend_constraint(conn, "sus", "non_negative_cash", "ghost", "nope")
+
+
+def test_non_admin_cannot_suspend_even_if_user_exists(monkeypatch):
+    conn, _ = with_chart("nonadm")
+    monkeypatch.setenv("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
+    monkeypatch.setenv("ACCOUNTING_ADMIN_USERS", "only-admin")
+    a.register_admin_user(conn, "only-admin", PASSWORD)
+    with pytest.raises(a.AdminRequired):
+        a.suspend_constraint(conn, "sus", "non_negative_cash", "other-user", "nope")
+
+
+def test_csv_import_dedupe_on_hash_second_file(monkeypatch):
+    conn, _ = with_chart("csv2")
+    ensure_test_cash(conn)
+    gen = a.default_fund_id(conn)
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    _register(conn, monkeypatch)
+    a.map_cash_account(conn, "map", bank, gen, actor="admin")
+    text = "date,amount_cents,description\n2026-01-02,-100,Fee\n"
+    first = a.import_bank_csv(conn, "c1", bank, "2026-01-02", text)
+    second = a.import_bank_csv(conn, "c2", bank, "2026-01-02", text)
+    assert first["inserted_lines"] == 1 and second["skipped_duplicates"] == 1
