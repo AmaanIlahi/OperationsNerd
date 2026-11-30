@@ -475,15 +475,20 @@ def payment_reminders(conn, as_of=None) -> dict:
     return {"as_of": cutoff, "overdue_invoices": invoices, "overdue_bills": bills}
 
 
+def _report_as_of(as_of):
+    from datetime import datetime, timezone
+    return ledger.day(as_of) if as_of else datetime.now(timezone.utc).date()
+
+
 def subledger_ar(conn, as_of=None) -> dict:
-    cutoff = ledger.day(as_of) if as_of else ledger.today()
+    cutoff = _report_as_of(as_of)
     control = ledger.account_role(conn, "accounts_receivable")
     bal = cash_balance(conn, control["id"], cutoff)["balance_minor"]
     return {"as_of": cutoff, "control_account": control, "control_balance_minor": bal}
 
 
 def subledger_ap(conn, as_of=None) -> dict:
-    cutoff = ledger.day(as_of) if as_of else ledger.today()
+    cutoff = _report_as_of(as_of)
     control = ledger.account_role(conn, "accounts_payable")
     bal = cash_balance(conn, control["id"], cutoff)["balance_minor"]
     return {"as_of": cutoff, "control_account": control, "control_balance_minor": bal}

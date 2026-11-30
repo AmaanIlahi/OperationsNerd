@@ -107,7 +107,7 @@ class Payment(DocumentPost):
     amount_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
     cash_account_id: Positive
     payment_date: date
-    reference: Text
+    reference: Text | None = None
 
 
 class Void(DocumentPost):
@@ -399,8 +399,9 @@ def invoke(account_id, business_id, bindings, operation, payload):
                 party = _party(tx, business_id, clean["customer" if kind == "invoice" else "supplier"], doc["party_record_id"])
                 return ledger.post_document(tx, kind=kind, actor_id=account_id, request_key=key, party_snapshot=party, **values)
             if operation in ("record_invoice_payment", "record_bill_payment"):
+                ref = values.get("reference") or key
                 return ledger.pay_document(tx, kind="invoice" if operation == "record_invoice_payment" else "bill",
-                    actor_id=account_id, request_key=key, **values)
+                    actor_id=account_id, request_key=key, **{**values, "reference": ref})
             if operation == "auto_record_bill_payment":
                 return basics.auto_record_bill_payment(tx, actor_id=account_id, request_key=key, **values)
             if operation == "auto_record_invoice_payment":
