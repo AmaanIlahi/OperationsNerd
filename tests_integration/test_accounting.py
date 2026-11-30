@@ -306,8 +306,6 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         self.journal([{**lines[0], "debit_minor": True}, lines[1]], expected=422)
 
     def test_intraday_payment_before_receipt_on_same_date_rejected(self):
-        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 10000},
-                      {"account_id": self.accounts["3000"], "credit_minor": 10000}])
         self.map_cash_fund(self.general)
         spend = [{"account_id": self.accounts["5000"], "debit_minor": 100, "fund_id": self.general},
                  {"account_id": self.accounts["1000"], "credit_minor": 100, "fund_id": self.general}]
