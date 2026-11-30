@@ -29,7 +29,10 @@ class RunnerTests(unittest.TestCase):
 
     def test_import_pytest(self):
         p = self.file('import pytest\n')
-        self.assertEqual(r.command(p), [sys.executable, '-m', 'pytest', '-q', str(p)])
+        self.assertEqual(
+            r.command(p),
+            [sys.executable, '-m', 'pytest', '-q', '--rootdir', str(p.parent), str(p)],
+        )
 
     def test_aliased_import(self):
         p = self.file('import pytest as pt\n')

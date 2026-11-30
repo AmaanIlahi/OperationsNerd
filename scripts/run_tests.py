@@ -54,11 +54,27 @@ def command(path):
         if isinstance(node, ast.Import) and any(
             name.name == "pytest" or name.name.startswith("pytest.") for name in node.names
         ):
-            return [sys.executable, "-m", "pytest", "-q", str(path)]
+            return [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "--rootdir",
+                str(path.parent),
+                str(path),
+            ]
         if isinstance(node, ast.ImportFrom) and node.module and (
             node.module == "pytest" or node.module.startswith("pytest.")
         ):
-            return [sys.executable, "-m", "pytest", "-q", str(path)]
+            return [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "--rootdir",
+                str(path.parent),
+                str(path),
+            ]
     return [sys.executable, str(path)]
 
 

@@ -4,9 +4,9 @@ import runpy
 import sys
 from pathlib import Path
 
-import accounting as a
-
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import accounting as a
 
 
 def _run_demo(name: str):
