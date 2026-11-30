@@ -355,6 +355,24 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         self.assertEqual(vs["lines"][0]["amount_minor"], 20000)
         self.assertEqual(vs["lines"][0]["actual_minor"], 5000)
 
+    def test_suspend_non_negative_cash_leaves_other_guards_enforced(self):
+        restricted = self.create_fund("SCOPE")
+        self.grant(restricted)
+        self.map_cash_fund(restricted)
+        self.map_cash_fund(self.general)
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "cash only"})
+        spend = [{"account_id": self.accounts["5000"], "debit_minor": 5000, "fund_id": self.general},
+                 {"account_id": self.accounts["1000"], "credit_minor": 5000, "fund_id": self.general}]
+        self.journal(spend)
+        capital = [{"account_id": self.accounts["1500"], "debit_minor": 50000},
+                   {"account_id": self.accounts["1000"], "credit_minor": 50000}]
+        self.journal(capital, fund=restricted, expected=422)
+        unmapped = [{"account_id": self.accounts["5000"], "debit_minor": 1000, "fund_id": restricted},
+                    {"account_id": self.accounts["1000"], "credit_minor": 1000, "fund_id": restricted}]
+        self.journal(unmapped, expected=422)
+        self.accounting("reinstate_constraint", {"rule_name": "non_negative_cash", "reason": "restore cash guard"})
+        self.journal(spend, expected=422)
+
     def test_admin_gate_suspend_requires_configured_admin(self):
         owner = self.response(self.owner.get("/api/auth/me"))
         with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:

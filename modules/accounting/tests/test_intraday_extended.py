@@ -147,6 +147,40 @@ def test_intraday_capacity_backdated_overspend_rejected(monkeypatch):
         ])
 
 
+def test_suspend_non_negative_cash_leaves_other_guards_enforced(monkeypatch):
+    """Suspending one rule must not disable restricted capacity or cash-fund mapping."""
+    conn, _ = with_chart("scope_rules")
+    actor = _test_admin(conn, monkeypatch)
+    gen = a.default_fund_id(conn)
+    forest = a.add_fund(conn, "f", "SCOP", "Scope", "temporarily_restricted")["fund_id"]
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    rev = a.account_by_code(conn, "4000")["account_id"]
+    exp = a.account_by_code(conn, "5000")["account_id"]
+    a.map_cash_account(conn, "map_gen", bank, gen, actor=actor)
+    a.record_grant_receipt(conn, "g", forest, "2026-10-01", 100, bank, rev, "Grant")
+    a.suspend_constraint(conn, "sus", "non_negative_cash", actor, "Cash only")
+    a.post_journal_entry(conn, "over", "2026-10-02", "Negative ok", [
+        {"account_id": exp, "debit_cents": 50_000, "fund_id": gen},
+        {"account_id": bank, "credit_cents": 50_000, "fund_id": gen},
+    ])
+    with pytest.raises(a.InsufficientFundBalance):
+        a.post_journal_entry(conn, "cap", "2026-10-03", "Overspend", [
+            {"account_id": exp, "debit_cents": 200, "fund_id": forest},
+            {"account_id": bank, "credit_cents": 200, "fund_id": forest},
+        ])
+    with pytest.raises(a.UnmappedCash):
+        a.post_journal_entry(conn, "unmap", "2026-10-04", "Wrong map", [
+            {"account_id": exp, "debit_cents": 10, "fund_id": forest},
+            {"account_id": bank, "credit_cents": 10, "fund_id": forest},
+        ])
+    a.reinstate_constraint(conn, "rein", "non_negative_cash", actor, "Restore")
+    with pytest.raises(a.NegativeCash):
+        a.post_journal_entry(conn, "block", "2026-10-05", "Blocked again", [
+            {"account_id": exp, "debit_cents": 1, "fund_id": gen},
+            {"account_id": bank, "credit_cents": 1, "fund_id": gen},
+        ])
+
+
 def test_reinstate_constraint_re_enables_non_negative_cash(monkeypatch):
     from test_ledger import seed_unrestricted_cash
     conn, _ = with_chart("reinstate")
