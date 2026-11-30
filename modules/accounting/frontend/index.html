@@ -62,6 +62,8 @@ const TABS = [
   ["accounts", "Chart of accounts"],
   ["funds", "Funds"],
   ["fund-balances", "Fund balances"],
+  ["constraints", "Cash rules"],
+  ["bank-links", "Bank links"],
 ];
 
 const panel = document.getElementById("panel");
@@ -237,6 +239,24 @@ const VIEWS = {
       { key: "net_assets_cents", label: "Net assets", number: true, get: r => money(r.net_assets_cents) },
       { key: "available_cents", label: "Available", number: true, get: r => money(r.available_cents) },
     ], report.funds)];
+  },
+
+  constraints: async () => {
+    const rows = await load("/constraints");
+    return [table("Constraint rules", [
+      { key: "name", label: "Rule", get: r => r.name },
+      { key: "enforced", label: "Enforced", get: r => (r.enforced ? "yes" : "suspended") },
+      { key: "description", label: "Description", get: r => r.description },
+    ], rows)];
+  },
+
+  "bank-links": async () => {
+    const rows = await load("/bank-links");
+    return [table("Linked bank/card accounts (local prototype)", [
+      { key: "display_name", label: "Name", get: r => r.display_name },
+      { key: "link_kind", label: "Kind", get: r => r.link_kind },
+      { key: "ledger_account_id", label: "Ledger account", get: r => String(r.ledger_account_id) },
+    ], rows)];
   },
 };
 

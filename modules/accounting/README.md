@@ -433,8 +433,20 @@ entered twice, and reads all five reports back out of the journal.
   ship in migration `0005_accounting_basics.sql` (see `basics_impl.py` and new tests in
   `test_accounting_basics.py`). Suspendable fund/cash rules with an audit trail remain educational,
   not a full compliance product.
-- **No users or roles**, so nothing records who posted an entry beyond the
-  memo, and no approval is needed to post one.
+- **Prototype admin login** (migration `0006_auth_bank_links.sql`): configure
+  installers via `ACCOUNTING_ADMIN_USERS` (comma-separated usernames),
+  `ACCOUNTING_ALLOW_ADMIN_SETUP=1` for the first admin, or
+  `ACCOUNTING_ADMIN_BOOTSTRAP=user:password` (env only, never commit). Until
+  configured, nobody may suspend cash/capacity/mapping rules or override checks.
+  Cookie sessions use `ACCOUNTING_SESSION_SECRET` or `SESSION_SECRET`. No SSO.
+- **Bank/card links (local, no live APIs):** `create_bank_link` ties a display
+  name to a ledger cash account (`bank`) or liability account (`card`). Import
+  supports **CSV**, **OFX/QFX**, and **QIF** via `import_bank_file`; dedupe on
+  FITID or hash. **Not supported:** Plaid, TrueLayer, open banking, card
+  networks, or any paid feed.
+- End-of-day-only cash checks are replaced by **intraday ordering**
+  (`entry_date`, then `entry_id`, then line order) for cash and restricted
+  capacity in Python; PostgreSQL copy uses forward migration `0002_intraday_capacity.sql`.
 - Backups aren't pruned.
 - Someone with write access to the database file can still change it; the schema
   check notices changed rules, not changed data (see Trust boundary).
