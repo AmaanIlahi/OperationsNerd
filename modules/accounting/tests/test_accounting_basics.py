@@ -40,9 +40,11 @@ def test_map_cash_and_restricted_spend_requires_mapping():
     ])
 
 
-def test_negative_cash_rejected_on_import_and_admin_override():
+def test_negative_cash_rejected_on_import_and_admin_override(monkeypatch):
+    monkeypatch.setenv("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
     conn, _ = with_chart("neg_cash")
     gen = a.default_fund_id(conn)
+    a.register_admin_user(conn, "admin", "secret-password")
     bank = a.account_by_code(conn, "1000")["account_id"]
     map_bank(conn, gen, fund_cash=False)
     a.post_journal_entry(conn, "cap", "2026-01-01", "Small balance", [
