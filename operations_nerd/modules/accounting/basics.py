@@ -449,10 +449,20 @@ def auto_record_bill_payment(conn, *, document_id: int, amount_minor: int, cash_
     if amount_minor > policy["bill_payment_threshold_minor"]:
         raise Conflict(f"Bill payment {amount_minor} exceeds auto-approve threshold "
                        f"{policy['bill_payment_threshold_minor']}")
-    from . import ledger as _ledger
-    return _ledger.pay_document(conn, kind="bill", actor_id=actor_id, request_key=request_key,
-                              document_id=document_id, amount_minor=amount_minor, cash_account_id=cash_account_id,
-                              payment_date=payment_date, reference=reference or request_key)
+    return ledger.pay_document(conn, kind="bill", actor_id=actor_id, request_key=request_key,
+                               document_id=document_id, amount_minor=amount_minor, cash_account_id=cash_account_id,
+                               payment_date=payment_date, reference=reference or request_key)
+
+
+def auto_record_invoice_payment(conn, *, document_id: int, amount_minor: int, cash_account_id: int, payment_date,
+                                actor_id: int, request_key: str, reference: str | None = None) -> dict:
+    policy = auto_approve_policy(conn)
+    if amount_minor > policy["invoice_payment_threshold_minor"]:
+        raise Conflict(f"Invoice payment {amount_minor} exceeds auto-approve threshold "
+                       f"{policy['invoice_payment_threshold_minor']}")
+    return ledger.pay_document(conn, kind="invoice", actor_id=actor_id, request_key=request_key,
+                               document_id=document_id, amount_minor=amount_minor, cash_account_id=cash_account_id,
+                               payment_date=payment_date, reference=reference or request_key)
 
 
 def payment_reminders(conn, as_of=None) -> dict:
@@ -482,6 +492,13 @@ def subledger_ap(conn, as_of=None) -> dict:
 def workspace_extras(conn) -> dict:
     if not basics_enabled(conn):
         return {}
-    return {"constraint_rules": constraint_rules(conn),
-            "bank_links": [dict(r) for r in conn.execute("SELECT * FROM accounting.bank_links WHERE is_active ORDER BY id")],
-            "auto_approve_policy": auto_approve_policy(conn)}
+    return {
+        "constraint_rules": constraint_rules(conn),
+        "constraint_events": constraint_events(conn),
+        "bank_links": [dict(r) for r in conn.execute("SELECT * FROM accounting.bank_links WHERE is_active ORDER BY id")],
+        "bank_import_lines": [dict(r) for r in conn.execute("""SELECT l.* FROM accounting.bank_import_lines l
+            WHERE l.status='pending' ORDER BY l.id""")],
+        "budgets": [dict(r) for r in conn.execute("SELECT id,name,start_date,end_date FROM accounting.budgets ORDER BY id")],
+        "fixed_assets": [dict(r) for r in conn.execute("SELECT * FROM accounting.fixed_assets WHERE is_active ORDER BY id")],
+        "auto_approve_policy": auto_approve_policy(conn),
+    }

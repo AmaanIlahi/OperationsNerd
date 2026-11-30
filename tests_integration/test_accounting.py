@@ -380,6 +380,62 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         self.assertEqual(cflow["ending_cash_minor"], 7500)
         self.assertEqual(exp["total_minor"], 2500)
 
+    def test_audit_request_key_foreign_key_at_commit(self):
+        owner = self.response(self.owner.get("/api/auth/me"))
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+                with conn.transaction():
+                    conn.execute("""INSERT INTO accounting.constraint_events(rule_name,action,actor_id,reason,request_key)
+                        VALUES('non_negative_cash','suspend',%s,'orphan','missing-command-key')""", (owner["id"],))
+            self.assertIsNone(conn.execute("""SELECT 1 FROM accounting.constraint_events
+                WHERE request_key='missing-command-key'""").fetchone())
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "fk regression"})
+        self.accounting("reinstate_constraint", {"rule_name": "non_negative_cash", "reason": "restore"})
+
+    def test_auto_approve_payments_below_and_above_threshold(self):
+        self.map_cash_fund(self.general)
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 50000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 50000}])
+        self.accounting("set_auto_approve_policy", {"bill_payment_threshold_minor": 5000,
+            "invoice_payment_threshold_minor": 5000})
+        small = self.accounting("create_bill", {"number": "AUTO-SMALL", "party_record_id": self.supplier["id"],
+            "issue_date": self.today.isoformat(), "due_date": (self.today + timedelta(days=10)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Supplies", "quantity": 1, "unit_price_minor": 3000, "account_id": self.accounts["5000"]}]})
+        bill = self.accounting("post_bill", {"document_id": small["id"]})
+        paid = self.accounting("auto_record_bill_payment", {"document_id": bill["id"], "amount_minor": 3000,
+            "cash_account_id": self.accounts["1000"], "payment_date": self.today.isoformat()})
+        self.assertEqual(paid["remaining_minor"], 0)
+        big = self.accounting("create_bill", {"number": "AUTO-BIG", "party_record_id": self.supplier["id"],
+            "issue_date": self.today.isoformat(), "due_date": (self.today + timedelta(days=10)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Bulk", "quantity": 1, "unit_price_minor": 8000, "account_id": self.accounts["5000"]}]})
+        big_bill = self.accounting("post_bill", {"document_id": big["id"]})
+        self.accounting("auto_record_bill_payment", {"document_id": big_bill["id"], "amount_minor": 8000,
+            "cash_account_id": self.accounts["1000"], "payment_date": self.today.isoformat()}, expected=409)
+        invoice = self.accounting("create_invoice", {"number": "AUTO-INV", "party_record_id": self.customer["id"],
+            "issue_date": self.today.isoformat(), "due_date": (self.today + timedelta(days=7)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Toys", "quantity": 1, "unit_price_minor": 2000, "account_id": self.accounts["4000"]}]})
+        self.accounting("post_invoice", {"document_id": invoice["id"]})
+        self.accounting("auto_record_invoice_payment", {"document_id": invoice["id"], "amount_minor": 2000,
+            "cash_account_id": self.accounts["1000"], "payment_date": self.today.isoformat()})
+
+    def test_payment_reminders_and_subledger_http_reports(self):
+        overdue = self.accounting("create_invoice", {"number": "REM-1", "party_record_id": self.customer["id"],
+            "issue_date": (self.today - timedelta(days=20)).isoformat(),
+            "due_date": (self.today - timedelta(days=5)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Late", "quantity": 1, "unit_price_minor": 1000, "account_id": self.accounts["4000"]}]})
+        self.accounting("post_invoice", {"document_id": overdue["id"]})
+        start = self.today.replace(month=1, day=1).isoformat()
+        reminders = self.response(self.owner.get(self.accounting_base + "/reports/payment-reminders?as_of="
+            + self.today.isoformat()))
+        self.assertEqual(len(reminders["overdue_invoices"]), 1)
+        ar = self.response(self.owner.get(self.accounting_base + "/reports/subledger/ar?as_of=" + self.today.isoformat()))
+        self.assertEqual(ar["control_account"]["code"], "1100")
+        self.assertGreater(ar["control_balance_minor"], 0)
+        ap = self.response(self.owner.get(self.accounting_base + "/reports/subledger/ap"))
+        self.assertEqual(ap["control_account"]["code"], "2000")
+        tax = self.response(self.owner.get(self.accounting_base + f"/reports/tax-summary?from_date={start}&to_date={self.today.isoformat()}"))
+        self.assertIn("categories", tax)
+
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(AccountingTests(name) for name, method in AccountingTests.__dict__.items()

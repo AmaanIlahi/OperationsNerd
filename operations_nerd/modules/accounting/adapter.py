@@ -300,6 +300,41 @@ def workspace(account_id, business_id, bindings):
                         "Tax, foreign exchange, payroll calculation, refunds and automatic inventory costing are not implemented."]}
 
 
+def _read_reports(account_id, business_id, bindings, fn, *args, **kwargs):
+    with _connection(account_id, business_id, bindings) as (conn, _clean):
+        with conn.transaction():
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            return db.json_value(fn(conn, *args, **kwargs))
+
+
+def report_cash_flow(account_id, business_id, bindings, from_date, to_date):
+    return _read_reports(account_id, business_id, bindings, basics.cash_flow_statement, from_date, to_date)
+
+
+def report_expenses(account_id, business_id, bindings, from_date, to_date):
+    return _read_reports(account_id, business_id, bindings, basics.expense_report, from_date, to_date)
+
+
+def report_tax_summary(account_id, business_id, bindings, from_date, to_date):
+    return _read_reports(account_id, business_id, bindings, basics.tax_summary, from_date, to_date)
+
+
+def report_payment_reminders(account_id, business_id, bindings, as_of=None):
+    return _read_reports(account_id, business_id, bindings, basics.payment_reminders, as_of=as_of)
+
+
+def report_subledger_ar(account_id, business_id, bindings, as_of=None):
+    return _read_reports(account_id, business_id, bindings, basics.subledger_ar, as_of=as_of)
+
+
+def report_subledger_ap(account_id, business_id, bindings, as_of=None):
+    return _read_reports(account_id, business_id, bindings, basics.subledger_ap, as_of=as_of)
+
+
+def report_budget_vs_actual(account_id, business_id, bindings, budget_id):
+    return _read_reports(account_id, business_id, bindings, basics.budget_vs_actual, budget_id)
+
+
 MODELS = {"create_account": Account, "update_account": AccountUpdate, "create_fund": Fund, "update_fund": FundUpdate,
     "post_journal_entry": Journal, "reverse_entry": Reversal, "create_invoice": Document, "create_bill": Document,
     "post_invoice": DocumentPost, "post_bill": DocumentPost, "record_invoice_payment": Payment, "record_bill_payment": Payment,
@@ -309,7 +344,8 @@ MODELS = {"create_account": Account, "update_account": AccountUpdate, "create_fu
     "post_bank_import_line": PostImportLine, "create_budget": Budget,
     "start_bank_reconciliation": ReconciliationStart, "complete_bank_reconciliation": ReconciliationComplete,
     "post_journal_entry_with_auto_reverse": AutoReverseJournal, "process_auto_reversals": ProcessAutoReversals,
-    "add_fixed_asset": FixedAsset, "record_depreciation": Depreciation}
+    "add_fixed_asset": FixedAsset, "record_depreciation": Depreciation,
+    "auto_record_bill_payment": Payment, "auto_record_invoice_payment": Payment}
 
 
 def invoke(account_id, business_id, bindings, operation, payload):
@@ -365,6 +401,10 @@ def invoke(account_id, business_id, bindings, operation, payload):
             if operation in ("record_invoice_payment", "record_bill_payment"):
                 return ledger.pay_document(tx, kind="invoice" if operation == "record_invoice_payment" else "bill",
                     actor_id=account_id, request_key=key, **values)
+            if operation == "auto_record_bill_payment":
+                return basics.auto_record_bill_payment(tx, actor_id=account_id, request_key=key, **values)
+            if operation == "auto_record_invoice_payment":
+                return basics.auto_record_invoice_payment(tx, actor_id=account_id, request_key=key, **values)
             if operation in ("void_invoice", "void_bill"):
                 return ledger.void_document(tx, kind="invoice" if operation == "void_invoice" else "bill",
                     actor_id=account_id, request_key=key, **values)

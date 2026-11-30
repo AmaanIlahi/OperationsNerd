@@ -38,6 +38,7 @@ def run_command(conn, operation, key, payload, work):
             # One module lock covers command replay and the full financial
             # timeline. Database guards take the same lock for raw SQL writes.
             conn.execute("SELECT pg_advisory_xact_lock(%s,0)", (LOCK_NAMESPACE,))
+            conn.execute("SET CONSTRAINTS ALL DEFERRED")
             previous = conn.execute("SELECT operation,payload,result FROM accounting.command_requests WHERE idempotency_key=%s", (key,)).fetchone()
             if previous:
                 if previous["operation"] != operation or previous["payload"] != canonical:
