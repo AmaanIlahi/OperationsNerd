@@ -169,8 +169,10 @@ def import_bank_file(conn, *, cash_account_id: int, imported_on, file_text: str,
         lines = _parse_csv(file_text)
     elif format in ("ofx", "qfx"):
         lines = _parse_ofx(file_text)
+    elif format == "qif":
+        lines = _parse_qif(file_text)
     else:
-        raise AccountingError("format must be csv, ofx or qfx")
+        raise AccountingError("format must be csv, ofx, qfx or qif")
     import_id = conn.execute("""INSERT INTO accounting.bank_imports(cash_account_id,imported_on,filename,format,
         bank_link_id,request_key) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id""",
         (cash_account_id, ledger.day(imported_on), filename, format, bank_link_id, request_key)).fetchone()["id"]
@@ -296,6 +298,185 @@ def tax_summary(conn, start_date, end_date) -> dict:
         categories[row["tax_category"]] = row["amount_minor"]
     return {"start_date": start, "end_date": end, "categories": [{"tax_category": k, "amount_minor": v}
                                                                  for k, v in sorted(categories.items())]}
+
+
+def _parse_qif(text: str) -> list[dict]:
+    out, fields = [], {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line == "^":
+            if fields:
+                out.append(_qif_record(fields))
+            fields = {}
+            continue
+        if len(line) >= 2:
+            fields[line[0]] = line[1:]
+    if fields:
+        out.append(_qif_record(fields))
+    if not out:
+        raise AccountingError("QIF has no records")
+    return out
+
+
+def _qif_record(fields: dict[str, str]) -> dict:
+    d = fields.get("D", "")
+    if len(d) == 8 and d.isdigit():
+        d = f"{d[0:4]}-{d[4:6]}-{d[6:8]}"
+    day(d)
+    amt_raw = fields.get("T") or fields.get("U") or "0"
+    cents = int(round(float(amt_raw.replace(",", "")) * 100))
+    desc = fields.get("P") or fields.get("M") or "QIF transaction"
+    record = {"transaction_date": ledger.day(d), "amount_minor": cents, "description": desc}
+    if fields.get("N"):
+        record["dedupe_key"] = f"qif:{fields['N']}"
+    return record
+
+
+def cash_balance(conn, account_id: int, as_of) -> dict:
+    cutoff = ledger.day(as_of)
+    bal = conn.execute("""SELECT COALESCE(sum(debit_minor-credit_minor),0)::bigint AS balance
+        FROM accounting.journal_lines l JOIN accounting.journal_entries e ON e.id=l.entry_id
+        WHERE l.account_id=%s AND e.entry_date<=%s""", (account_id, cutoff)).fetchone()["balance"]
+    return {"account_id": account_id, "as_of": cutoff, "balance_minor": bal}
+
+
+def start_bank_reconciliation(conn, *, cash_account_id: int, statement_end_date, statement_ending_balance_minor: int,
+                              request_key: str) -> dict:
+    ledger.one(conn, "SELECT id FROM accounting.accounts WHERE id=%s AND role='cash'", (cash_account_id,), "Cash")
+    end = ledger.day(statement_end_date)
+    ledger.amount(statement_ending_balance_minor, zero=True)
+    if conn.execute("SELECT 1 FROM accounting.bank_reconciliations WHERE cash_account_id=%s AND status='open'",
+                    (cash_account_id,)).fetchone():
+        raise Conflict("This cash account already has an open reconciliation")
+    rid = conn.execute("""INSERT INTO accounting.bank_reconciliations
+        (cash_account_id,statement_end_date,statement_ending_balance_minor,request_key)
+        VALUES(%s,%s,%s,%s) RETURNING id""",
+        (cash_account_id, end, statement_ending_balance_minor, request_key)).fetchone()["id"]
+    return _reconciliation_dict(conn, rid)
+
+
+def complete_bank_reconciliation(conn, *, reconciliation_id: int, actor_id: int, request_key: str,
+                                 adjustment_equity_account_id: int | None = None, fund_id: int | None = None) -> dict:
+    rec = dict(ledger.one(conn, "SELECT * FROM accounting.bank_reconciliations WHERE id=%s",
+                          (reconciliation_id,), "Reconciliation"))
+    if rec["status"] != "open":
+        raise Conflict("Reconciliation is already completed")
+    book = cash_balance(conn, rec["cash_account_id"], rec["statement_end_date"])["balance_minor"]
+    diff = rec["statement_ending_balance_minor"] - book
+    if diff != 0 and adjustment_equity_account_id is None:
+        raise AccountingError("adjustment_equity_account_id required when book and statement differ")
+    if diff != 0:
+        general = ledger.default_fund(conn)["id"]
+        fund = fund_id or general
+        if diff > 0:
+            lines = [{"account_id": rec["cash_account_id"], "fund_id": fund, "debit_minor": diff},
+                     {"account_id": adjustment_equity_account_id, "fund_id": fund, "credit_minor": diff}]
+        else:
+            amt = -diff
+            lines = [{"account_id": adjustment_equity_account_id, "fund_id": fund, "debit_minor": amt},
+                     {"account_id": rec["cash_account_id"], "fund_id": fund, "credit_minor": amt}]
+        ledger.post(conn, actor_id=actor_id, request_key=request_key + ":adj", entry_date=rec["statement_end_date"],
+                    memo="Reconciliation adjustment", lines=lines, source="reconciliation_adjustment",
+                    source_ref=str(reconciliation_id))
+    conn.execute("UPDATE accounting.bank_reconciliations SET status='completed' WHERE id=%s", (reconciliation_id,))
+    return _reconciliation_dict(conn, reconciliation_id)
+
+
+def _reconciliation_dict(conn, reconciliation_id: int) -> dict:
+    row = dict(ledger.one(conn, "SELECT * FROM accounting.bank_reconciliations WHERE id=%s",
+                          (reconciliation_id,), "Reconciliation"))
+    book = cash_balance(conn, row["cash_account_id"], row["statement_end_date"])["balance_minor"]
+    return {**row, "book_balance_minor": book,
+            "difference_minor": row["statement_ending_balance_minor"] - book}
+
+
+def post_journal_entry_with_auto_reverse(conn, *, actor_id: int, request_key: str, entry_date, memo, lines,
+                                         auto_reverse_on) -> dict:
+    rev = ledger.day(auto_reverse_on)
+    if rev < ledger.day(entry_date):
+        raise AccountingError("auto_reverse_on must be on or after entry_date")
+    return ledger.post(conn, actor_id=actor_id, request_key=request_key, entry_date=entry_date, memo=memo, lines=lines,
+                       auto_reverse_on=rev)
+
+
+def process_auto_reversals(conn, *, actor_id: int, request_key: str, as_of) -> dict:
+    cutoff = ledger.day(as_of)
+    due = conn.execute("""SELECT id FROM accounting.journal_entries
+        WHERE auto_reverse_on IS NOT NULL AND auto_reverse_on<=%s
+          AND NOT EXISTS (SELECT 1 FROM accounting.journal_entries r WHERE r.reverses_id=journal_entries.id)""",
+                       (cutoff,)).fetchall()
+    reversed_ids = []
+    for row in due:
+        rev_key = f"{request_key}:rev:{row['id']}"
+        ledger.reverse(conn, entry_id=row["id"], entry_date=cutoff, reason=f"Automatic reversal on {cutoff}",
+                       actor_id=actor_id, request_key=rev_key)
+        conn.execute("UPDATE accounting.journal_entries SET auto_reverse_on=NULL WHERE id=%s", (row["id"],))
+        reversed_ids.append(row["id"])
+    return {"as_of": cutoff, "reversed_entry_ids": reversed_ids}
+
+
+def add_fixed_asset(conn, *, name: str, asset_account_id: int, accumulated_depreciation_account_id: int,
+                    depreciation_expense_account_id: int, cost_minor: int, in_service_date, fund_id: int | None,
+                    request_key: str) -> dict:
+    ledger.amount(cost_minor)
+    ins = ledger.day(in_service_date)
+    aid = conn.execute("""INSERT INTO accounting.fixed_assets
+        (name,asset_account_id,accumulated_depreciation_account_id,depreciation_expense_account_id,
+         cost_minor,in_service_date,fund_id,request_key)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (name, asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id,
+         cost_minor, ins, fund_id, request_key)).fetchone()["id"]
+    return dict(conn.execute("SELECT * FROM accounting.fixed_assets WHERE id=%s", (aid,)).fetchone())
+
+
+def record_depreciation(conn, *, fixed_asset_id: int, entry_date, amount_minor: int, actor_id: int,
+                        request_key: str) -> dict:
+    fa = dict(ledger.one(conn, "SELECT * FROM accounting.fixed_assets WHERE id=%s AND is_active",
+                         (fixed_asset_id,), "Fixed asset"))
+    fund = fa["fund_id"] or ledger.default_fund(conn)["id"]
+    lines = [{"account_id": fa["depreciation_expense_account_id"], "fund_id": fund, "debit_minor": amount_minor},
+             {"account_id": fa["accumulated_depreciation_account_id"], "fund_id": fund, "credit_minor": amount_minor}]
+    return ledger.post(conn, actor_id=actor_id, request_key=request_key, entry_date=entry_date,
+                       memo=f"Depreciation: {fa['name']}", lines=lines, source="depreciation",
+                       source_ref=str(fixed_asset_id))
+
+
+def auto_record_bill_payment(conn, *, document_id: int, amount_minor: int, cash_account_id: int, payment_date,
+                             actor_id: int, request_key: str, reference: str | None = None) -> dict:
+    policy = auto_approve_policy(conn)
+    if amount_minor > policy["bill_payment_threshold_minor"]:
+        raise Conflict(f"Bill payment {amount_minor} exceeds auto-approve threshold "
+                       f"{policy['bill_payment_threshold_minor']}")
+    from . import ledger as _ledger
+    return _ledger.pay_document(conn, kind="bill", actor_id=actor_id, request_key=request_key,
+                              document_id=document_id, amount_minor=amount_minor, cash_account_id=cash_account_id,
+                              payment_date=payment_date, reference=reference or request_key)
+
+
+def payment_reminders(conn, as_of=None) -> dict:
+    from datetime import datetime, timezone
+    cutoff = ledger.day(as_of) if as_of else datetime.now(timezone.utc).date()
+    invoices = [dict(d) for d in conn.execute("""SELECT * FROM accounting.documents WHERE kind='invoice'
+        AND status='posted' AND due_date<%s""", (cutoff,))]
+    bills = [dict(d) for d in conn.execute("""SELECT * FROM accounting.documents WHERE kind='bill'
+        AND status='posted' AND due_date<%s""", (cutoff,))]
+    return {"as_of": cutoff, "overdue_invoices": invoices, "overdue_bills": bills}
+
+
+def subledger_ar(conn, as_of=None) -> dict:
+    cutoff = ledger.day(as_of) if as_of else ledger.today()
+    control = ledger.account_role(conn, "accounts_receivable")
+    bal = cash_balance(conn, control["id"], cutoff)["balance_minor"]
+    return {"as_of": cutoff, "control_account": control, "control_balance_minor": bal}
+
+
+def subledger_ap(conn, as_of=None) -> dict:
+    cutoff = ledger.day(as_of) if as_of else ledger.today()
+    control = ledger.account_role(conn, "accounts_payable")
+    bal = cash_balance(conn, control["id"], cutoff)["balance_minor"]
+    return {"as_of": cutoff, "control_account": control, "control_balance_minor": bal}
 
 
 def workspace_extras(conn) -> dict:

@@ -157,7 +157,7 @@ class BankImport(Input):
     cash_account_id: Positive
     imported_on: date
     file_text: Text
-    format: Literal["csv", "ofx", "qfx"] = "csv"
+    format: Literal["csv", "ofx", "qfx", "qif"] = "csv"
     filename: Text | None = None
     bank_link_id: Positive | None = None
 
@@ -180,6 +180,42 @@ class Budget(Input):
     start_date: date
     end_date: date
     lines: Annotated[list[BudgetLine], Field(min_length=1, max_length=500)]
+
+
+class ReconciliationStart(Input):
+    cash_account_id: Positive
+    statement_end_date: date
+    statement_ending_balance_minor: Money
+
+
+class ReconciliationComplete(Input):
+    reconciliation_id: Positive
+    adjustment_equity_account_id: Positive | None = None
+    fund_id: Positive | None = None
+
+
+class AutoReverseJournal(Journal):
+    auto_reverse_on: date
+
+
+class ProcessAutoReversals(Input):
+    as_of: date | None = None
+
+
+class FixedAsset(Input):
+    name: Text
+    asset_account_id: Positive
+    accumulated_depreciation_account_id: Positive
+    depreciation_expense_account_id: Positive
+    cost_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
+    in_service_date: date
+    fund_id: Positive | None = None
+
+
+class Depreciation(Input):
+    fixed_asset_id: Positive
+    entry_date: date
+    amount_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
 
 
 @contextmanager
@@ -270,7 +306,10 @@ MODELS = {"create_account": Account, "update_account": AccountUpdate, "create_fu
     "void_invoice": Void, "void_bill": Void, "grant_receipt": Grant, "release_fund": Release,
     "map_cash_account": MapCash, "suspend_constraint": ConstraintAction, "reinstate_constraint": ConstraintAction,
     "set_auto_approve_policy": AutoApprove, "create_bank_link": BankLink, "import_bank_file": BankImport,
-    "post_bank_import_line": PostImportLine, "create_budget": Budget}
+    "post_bank_import_line": PostImportLine, "create_budget": Budget,
+    "start_bank_reconciliation": ReconciliationStart, "complete_bank_reconciliation": ReconciliationComplete,
+    "post_journal_entry_with_auto_reverse": AutoReverseJournal, "process_auto_reversals": ProcessAutoReversals,
+    "add_fixed_asset": FixedAsset, "record_depreciation": Depreciation}
 
 
 def invoke(account_id, business_id, bindings, operation, payload):
@@ -379,5 +418,31 @@ def invoke(account_id, business_id, bindings, operation, payload):
             if operation == "create_budget":
                 return basics.create_budget(tx, name=values["name"], start_date=values["start_date"],
                     end_date=values["end_date"], lines=values["lines"], request_key=key)
+            if operation == "start_bank_reconciliation":
+                return basics.start_bank_reconciliation(tx, cash_account_id=values["cash_account_id"],
+                    statement_end_date=values["statement_end_date"],
+                    statement_ending_balance_minor=values["statement_ending_balance_minor"], request_key=key)
+            if operation == "complete_bank_reconciliation":
+                return basics.complete_bank_reconciliation(tx, reconciliation_id=values["reconciliation_id"],
+                    actor_id=account_id, request_key=key,
+                    adjustment_equity_account_id=values.get("adjustment_equity_account_id"),
+                    fund_id=values.get("fund_id"))
+            if operation == "post_journal_entry_with_auto_reverse":
+                return basics.post_journal_entry_with_auto_reverse(tx, actor_id=account_id, request_key=key,
+                    entry_date=values["entry_date"], memo=values["memo"], lines=values["lines"],
+                    auto_reverse_on=values["auto_reverse_on"])
+            if operation == "process_auto_reversals":
+                return basics.process_auto_reversals(tx, actor_id=account_id, request_key=key,
+                    as_of=values.get("as_of"))
+            if operation == "add_fixed_asset":
+                return basics.add_fixed_asset(tx, name=values["name"], asset_account_id=values["asset_account_id"],
+                    accumulated_depreciation_account_id=values["accumulated_depreciation_account_id"],
+                    depreciation_expense_account_id=values["depreciation_expense_account_id"],
+                    cost_minor=values["cost_minor"], in_service_date=values["in_service_date"],
+                    fund_id=values.get("fund_id"), request_key=key)
+            if operation == "record_depreciation":
+                return basics.record_depreciation(tx, fixed_asset_id=values["fixed_asset_id"],
+                    entry_date=values["entry_date"], amount_minor=values["amount_minor"],
+                    actor_id=account_id, request_key=key)
             raise AccountingError("Unsupported Accounting operation")
         return db.run_command(conn, operation, key, {"business_id": business_id, **values}, work)

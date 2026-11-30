@@ -305,6 +305,83 @@ class AccountingTests(flow.UmbrellaHTTPTests):
             self.accounting("post_journal_entry", {"entry_date": value, "memo": "Invalid calendar format", "lines": lines}, expected=422)
         self.journal([{**lines[0], "debit_minor": True}, lines[1]], expected=422)
 
+    def test_intraday_payment_before_receipt_on_same_date_rejected(self):
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 10000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 10000}])
+        self.map_cash_fund(self.general)
+        spend = [{"account_id": self.accounts["5000"], "debit_minor": 100, "fund_id": self.general},
+                 {"account_id": self.accounts["1000"], "credit_minor": 100, "fund_id": self.general}]
+        self.journal(spend, dated=self.today.isoformat(), expected=422)
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 100, "fund_id": self.general},
+                      {"account_id": self.accounts["4000"], "credit_minor": 100, "fund_id": self.general}],
+                     dated=self.today.isoformat())
+
+    def test_bank_import_csv_and_ofx_dedupe(self):
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 50000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 50000}])
+        csv_text = "date,amount_cents,description\n%s,-2500,Bank fee\n" % self.today.isoformat()
+        imp = self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": csv_text, "format": "csv"})
+        self.assertEqual(imp["inserted_lines"], 1)
+        again = self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": csv_text, "format": "csv"})
+        self.assertEqual(again["skipped_duplicates"], 1)
+        ofx = """<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNAMT>-5.00</TRNAMT><FITID>int-ofx-1</FITID><DTPOSTED>%s000000</DTPOSTED><NAME>Fee</NAME></STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>""" % self.today.strftime("%Y%m%d")
+        self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": ofx, "format": "ofx"})
+        second_ofx = self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": ofx, "format": "ofx"})
+        self.assertEqual(second_ofx["skipped_duplicates"], 1)
+
+    def test_reconciliation_and_budget_vs_actual(self):
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 80000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 80000}])
+        workspace = self.finance()
+        cash = next(a for a in workspace["accounts"] if a["id"] == self.accounts["1000"])
+        rec = self.accounting("start_bank_reconciliation", {"cash_account_id": self.accounts["1000"],
+            "statement_end_date": self.today.isoformat(),
+            "statement_ending_balance_minor": cash["balance_minor"]})
+        self.accounting("complete_bank_reconciliation", {"reconciliation_id": rec["id"]})
+        budget = self.accounting("create_budget", {"name": "Fixture budget",
+            "start_date": self.today.replace(month=1, day=1).isoformat(),
+            "end_date": self.today.isoformat(),
+            "lines": [{"account_id": self.accounts["5000"], "amount_minor": 20000}]})
+        self.journal([{"account_id": self.accounts["5000"], "debit_minor": 5000},
+                      {"account_id": self.accounts["1000"], "credit_minor": 5000}])
+        from modules.accounting import basics as pg_basics
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("SET search_path TO accounting, core, public")
+            vs = pg_basics.budget_vs_actual(conn, budget["id"])
+        self.assertEqual(vs["lines"][0]["amount_minor"], 20000)
+        self.assertEqual(vs["lines"][0]["actual_minor"], 5000)
+
+    def test_admin_gate_suspend_requires_configured_admin(self):
+        owner = self.response(self.owner.get("/api/auth/me"))
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("DELETE FROM accounting.admin_accounts WHERE account_id=%s", (owner["id"],))
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "nope"}, expected=403)
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("INSERT INTO accounting.admin_accounts(account_id) VALUES(%s) ON CONFLICT DO NOTHING",
+                         (owner["id"],))
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "classroom"})
+        self.accounting("reinstate_constraint", {"rule_name": "non_negative_cash", "reason": "restore"})
+
+    def test_cash_flow_and_expense_reports_after_posting(self):
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 10000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 10000}])
+        self.journal([{"account_id": self.accounts["5000"], "debit_minor": 2500},
+                      {"account_id": self.accounts["1000"], "credit_minor": 2500}])
+        from modules.accounting import basics as pg_basics
+        start = self.today.replace(month=1, day=1).isoformat()
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("SET search_path TO accounting, core, public")
+            cflow = pg_basics.cash_flow_statement(conn, start, self.today.isoformat())
+            exp = pg_basics.expense_report(conn, start, self.today.isoformat())
+        self.assertEqual(cflow["ending_cash_minor"], 7500)
+        self.assertEqual(exp["total_minor"], 2500)
+
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(AccountingTests(name) for name, method in AccountingTests.__dict__.items()
