@@ -172,6 +172,14 @@ class ApprovalRequired(AccountingError):
     """A payment exceeds the configured auto-approve threshold."""
 
 
+class AdminRequired(AccountingError):
+    """The caller is not a configured accounting administrator."""
+
+
+class AuthRequired(AccountingError):
+    """A valid admin session is required."""
+
+
 class SchemaTampered(AccountingError):
     """The database's accounting triggers or indexes aren't the ones the migrations create."""
 
@@ -197,6 +205,8 @@ def init_db(conn: sqlite3.Connection, backup_dir: str | None = None) -> dict:
     checks the schema with verify_schema() (SchemaTampered if it was changed outside the migrations)."""
     result = _migrate.migrate(conn, MODULE, MIGRATIONS, backup_dir=backup_dir)
     verify_schema(conn)
+    if auth_enabled(conn):
+        _auth.bootstrap_admins_from_env(conn)
     return result
 
 
@@ -1858,29 +1868,83 @@ def _check_entry_funds_balanced(lines) -> None:
             raise Unbalanced(f"fund {fid}: debits ({totals['debit']}) must equal credits ({totals['credit']})")
 
 
-def _check_future_restricted_balances(conn, lines, entry_date, default_fund) -> None:
-    """Validate all affected effective-date balances, not only the posting date.
+def _entry_visible(through_date: str, through_entry_id: int) -> tuple[str, str, int]:
+    return through_date, through_date, through_entry_id
 
-    Runs after insertion, before the command commits. Raising rolls back the
-    entry, its lines and the command key together. This uses the module's
-    existing capacity calculation; it does not redefine release or cash rules.
-    """
+
+def _restricted_capacity_after_entry(conn, fund_id: int, through_date: str, through_entry_id: int) -> int:
+    """Available restricted capacity including only entries not after (through_date, through_entry_id)."""
+    row = _fund_row(conn, fund_id)
+    if row["restriction_type"] == "unrestricted":
+        return MAX_CENTS
+    when = "e.entry_date < ? OR (e.entry_date = ? AND e.id <= ?)"
+    args_tail = _entry_visible(through_date, through_entry_id)
+    sql = f"""SELECT a.account_type, COALESCE(SUM(l.debit_cents), 0) AS debits,
+                     COALESCE(SUM(l.credit_cents), 0) AS credits
+              FROM acct_journal_lines l
+              JOIN acct_journal_entries e ON e.id = l.entry_id
+              JOIN acct_accounts a ON a.id = l.account_id
+              WHERE l.fund_id = ? AND ({when})
+              GROUP BY a.account_type"""
+    income = expense = equity_in = 0
+    for r in conn.execute(sql, (fund_id, *args_tail)):
+        if r["account_type"] == "income":
+            income += r["credits"] - r["debits"]
+        elif r["account_type"] == "expense":
+            expense += r["debits"] - r["credits"]
+        elif r["account_type"] == "equity":
+            equity_in += r["credits"] - r["debits"]
+    if basics_enabled(conn):
+        cash_ids = {r["id"] for r in conn.execute("SELECT id FROM acct_accounts WHERE is_cash = 1")}
+        if not cash_ids:
+            cash_ids = {-1}
+        marks = ",".join("?" * len(cash_ids))
+        cap_rows = conn.execute(f"""SELECT COALESCE(SUM(l.debit_cents), 0) AS debits,
+                                           COALESCE(SUM(l.credit_cents), 0) AS credits
+                                    FROM acct_journal_lines l
+                                    JOIN acct_journal_entries e ON e.id = l.entry_id
+                                    JOIN acct_accounts a ON a.id = l.account_id
+                                    WHERE l.fund_id = ? AND ({when}) AND a.account_type = 'asset'
+                                          AND a.is_cash = 0 AND a.id NOT IN ({marks}) AND a.role IS NULL
+                                    GROUP BY a.id""",
+                              (fund_id, *args_tail, *cash_ids))
+    else:
+        bank = conn.execute("SELECT id FROM acct_accounts WHERE code = '1000'").fetchone()
+        bank_id = bank["id"] if bank else -1
+        cap_rows = conn.execute(f"""SELECT COALESCE(SUM(l.debit_cents), 0) AS debits,
+                                           COALESCE(SUM(l.credit_cents), 0) AS credits
+                                    FROM acct_journal_lines l
+                                    JOIN acct_journal_entries e ON e.id = l.entry_id
+                                    JOIN acct_accounts a ON a.id = l.account_id
+                                    WHERE l.fund_id = ? AND ({when}) AND a.account_type = 'asset'
+                                          AND a.id <> ? AND a.role IS NULL
+                                    GROUP BY a.id""",
+                              (fund_id, *args_tail, bank_id))
+    capital = sum(max(0, r["debits"] - r["credits"]) for r in cap_rows)
+    return income + equity_in - expense - capital
+
+
+def _fund_entries_ordered(conn, fund_id: int, from_date: str):
+    return conn.execute("""SELECT DISTINCT e.entry_date, e.id AS entry_id
+                           FROM acct_journal_entries e
+                           JOIN acct_journal_lines l ON l.entry_id = e.id
+                           WHERE l.fund_id = ? AND e.entry_date >= ?
+                           ORDER BY e.entry_date, e.id""", (fund_id, from_date))
+
+
+def _check_future_restricted_balances(conn, lines, entry_date, default_fund) -> None:
+    """After every affected entry in posting order, restricted capacity must stay non-negative."""
     affected = {line.get("fund_id", default_fund) for line in lines}
     for fid in sorted(affected):
         row = _fund_row(conn, fid)
         if row["restriction_type"] == "unrestricted":
             continue
-        dates = conn.execute("""SELECT DISTINCT e.entry_date
-                                 FROM acct_journal_entries e
-                                 JOIN acct_journal_lines l ON l.entry_id = e.id
-                                 WHERE l.fund_id = ? AND e.entry_date >= ?
-                                 ORDER BY e.entry_date""", (fid, entry_date)).fetchall()
-        for item in dates:
-            date = item["entry_date"]
-            available = _fund_available_balance(conn, fid, date)
+        for item in _fund_entries_ordered(conn, fid, entry_date):
+            available = _restricted_capacity_after_entry(conn, fid, item["entry_date"], item["entry_id"])
             if available < 0:
                 raise InsufficientFundBalance(
-                    f"fund {row['code']} would have {available} cents available on {date}")
+                    f"fund {row['code']} would have {available} cents available after entry "
+                    f"{item['entry_id']} on {item['entry_date']}")
 
 
 def _check_restricted_fund_spending(conn, lines, entry_date, source=None) -> None:
@@ -2159,6 +2223,21 @@ def _date(name, value):
         raise ValueError(f"{name} must be a date as 'YYYY-MM-DD', got {value!r}")
 
 
+def _load_auth():
+    name = "accounting_auth"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().with_name("auth.py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+    return sys.modules[name]
+
+
+_auth = _load_auth()
+auth_enabled = _auth.auth_enabled
+
+
 def _bind_basics_impl():
     """Expose migration 0005 commands on this module (loaded by path like migrate.py)."""
     name = "accounting_basics_impl"
@@ -2169,7 +2248,9 @@ def _bind_basics_impl():
         spec.loader.exec_module(module)
     else:
         module = sys.modules[name]
-    module._bind(globals())
+    g = globals()
+    g["_auth"] = _auth
+    module._bind(g)
 
 
 _bind_basics_impl()

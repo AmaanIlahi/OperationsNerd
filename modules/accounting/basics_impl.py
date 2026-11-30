@@ -3,7 +3,9 @@
 import contextvars
 import csv
 import functools
+import hashlib
 import io
+import xml.etree.ElementTree as ET
 from typing import Any, Callable
 
 _acct_globals: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
@@ -42,7 +44,8 @@ def _bind(globals_dict: dict) -> None:
 __all__ = (
     "map_cash_account", "constraint_rules", "constraint_events", "suspend_constraint", "reinstate_constraint",
     "auto_approve_policy", "set_auto_approve_policy", "auto_record_bill_payment", "auto_record_invoice_payment",
-    "import_bank_csv", "post_bank_import_line", "bank_import", "bank_imports",
+    "import_bank_csv", "import_bank_file", "post_bank_import_line", "bank_import", "bank_imports",
+    "create_bank_link", "bank_links",
     "start_bank_reconciliation", "complete_bank_reconciliation", "bank_reconciliations",
     "create_budget", "budget", "budgets", "budget_vs_actual",
     "add_fixed_asset", "fixed_assets", "record_depreciation",
@@ -50,6 +53,7 @@ __all__ = (
     "cash_flow_statement", "expense_report", "tax_summary", "payment_reminders",
     "subledger_ar", "subledger_ap", "cash_balance",
     "basics_enabled", "constraint_enforced", "check_entry_controls",
+    "register_admin_user", "auth_login", "auth_logout", "auth_me", "require_admin_actor",
 )
 
 
@@ -116,7 +120,7 @@ def check_entry_controls(conn, lines, entry_date, source=None, *, skip_restricte
     if not after_insert and constraint_enforced(conn, "cash_fund_mapping"):
         _check_cash_fund_mapping(conn, lines, default_fund)
     if constraint_enforced(conn, "non_negative_cash") and after_insert:
-        _check_future_cash_balances(conn, lines, entry_date, default_fund)
+        _check_intraday_cash_balances(conn, lines, entry_date, default_fund)
 
 
 def _check_cash_fund_mapping(conn, lines, default_fund) -> None:
@@ -141,23 +145,61 @@ def _check_cash_fund_mapping(conn, lines, default_fund) -> None:
                                      f"not fund {fid}")
 
 
-def _check_future_cash_balances(conn, lines, entry_date, default_fund) -> None:
+def _cash_postings_ordered(conn, account_id: int, fund_id: int):
+    return conn.execute("""SELECT e.entry_date, e.id AS entry_id, l.line_no,
+                                  l.debit_cents, l.credit_cents
+                           FROM acct_journal_lines l
+                           JOIN acct_journal_entries e ON e.id = l.entry_id
+                           WHERE l.account_id = ? AND l.fund_id = ?
+                           ORDER BY e.entry_date, e.id, l.line_no""",
+                        (account_id, fund_id))
+
+
+def _check_intraday_cash_balances(conn, lines, entry_date, default_fund) -> None:
+    """Running balance after every cash line in (entry_date, entry_id, line_no) order."""
     pairs = _cash_pairs_from_lines(conn, lines)
     if not pairs:
         return
     for acct_id, fund_id in pairs:
-        dates = conn.execute("""SELECT DISTINCT e.entry_date
-                                 FROM acct_journal_entries e
-                                 JOIN acct_journal_lines l ON l.entry_id = e.id
-                                 WHERE l.account_id = ? AND l.fund_id = ? AND e.entry_date >= ?
-                                 ORDER BY e.entry_date""",
-                             (acct_id, fund_id, entry_date)).fetchall()
-        for item in dates:
-            d = item["entry_date"]
-            bal = cash_balance(conn, acct_id, d, fund_id)["balance_cents"]
-            if bal < 0:
+        running = 0
+        for row in _cash_postings_ordered(conn, acct_id, fund_id):
+            running += row["debit_cents"] - row["credit_cents"]
+            if running < 0:
                 code = _g["_account_row"](conn, acct_id)["code"]
-                raise _g["NegativeCash"](f"cash account {code} would be {bal} cents in fund {fund_id} on {d}")
+                raise _g["NegativeCash"](
+                    f"cash account {code} would be {running} cents in fund {fund_id} "
+                    f"after entry {row['entry_id']} line {row['line_no']} on {row['entry_date']}")
+
+
+def require_admin_actor(conn, actor: str) -> None:
+    try:
+        _g["_auth"].require_admin_actor(conn, actor)
+    except _g["_auth"].AdminRequired as exc:
+        raise _g["AdminRequired"](str(exc)) from exc
+
+
+def register_admin_user(conn, username: str, password: str) -> dict:
+    try:
+        return _g["_auth"].register_admin_user(conn, username, password)
+    except _g["_auth"].AdminRequired as exc:
+        raise _g["AdminRequired"](str(exc)) from exc
+
+
+def auth_login(conn, username: str, password: str) -> dict:
+    token = _g["_auth"].login(conn, username, password)
+    return {"username": username.strip(), "session_token": token}
+
+
+def auth_logout(conn, token: str) -> dict:
+    _g["_auth"].logout(conn, token)
+    return {"logged_out": True}
+
+
+def auth_me(conn, token: str | None) -> dict:
+    user = _g["_auth"].session_username(conn, token)
+    if user is None:
+        raise _g["AuthRequired"]("login required")
+    return {"username": user, "is_admin": True}
 
 
 def map_cash_account(conn, idempotency_key: str, account_id: int, fund_id: int | None, *,
@@ -209,6 +251,7 @@ def suspend_constraint(conn, idempotency_key: str, rule_name: str, actor: str, r
     rule_name = _g["_clean_text"]("rule_name", rule_name)
     actor = _g["_clean_text"]("actor", actor)
     reason = _g["_clean_text"]("reason", reason, _g["MAX_LONG_TEXT"])
+    require_admin_actor(conn, actor)
     if rule_name not in _g["CONSTRAINT_RULES"]:
         raise ValueError(f"rule_name must be one of {', '.join(_g['CONSTRAINT_RULES'])}")
 
@@ -230,6 +273,7 @@ def reinstate_constraint(conn, idempotency_key: str, rule_name: str, actor: str,
     rule_name = _g["_clean_text"]("rule_name", rule_name)
     actor = _g["_clean_text"]("actor", actor)
     reason = _g["_clean_text"]("reason", reason, _g["MAX_LONG_TEXT"])
+    require_admin_actor(conn, actor)
 
     def work():
         if constraint_enforced(conn, rule_name):
@@ -289,31 +333,120 @@ def auto_record_invoice_payment(conn, invoice_id: int, amount_cents: int, paymen
                                         idempotency_key, reference)
 
 
+def _scoped_dedupe_key(cash_account_id: int, fitid: str) -> str:
+    return f"{cash_account_id}:{fitid}"
+
+
+def _line_dedupe_hash(cash_account_id: int, transaction_date: str, amount_cents: int, description: str) -> str:
+    payload = f"{cash_account_id}|{transaction_date}|{amount_cents}|{description}"
+    return _scoped_dedupe_key(cash_account_id, "hash:" + hashlib.sha256(payload.encode()).hexdigest())
+
+
+def create_bank_link(conn, idempotency_key: str, display_name: str, link_kind: str, ledger_account_id: int,
+                     fund_id: int | None = None) -> dict:
+    display_name = _g["_clean_text"]("display_name", display_name)
+    if link_kind not in ("bank", "card"):
+        raise ValueError("link_kind must be bank or card")
+    _g["_positive_int"]("ledger_account_id", ledger_account_id)
+    if fund_id is not None:
+        _g["_positive_int"]("fund_id", fund_id)
+
+    def work():
+        acct = _g["_account_row"](conn, ledger_account_id)
+        if link_kind == "bank":
+            if not acct["is_cash"]:
+                raise _g["InvalidState"]("bank link needs a cash asset account")
+        else:
+            if acct["account_type"] != "liability":
+                raise _g["InvalidState"]("card link needs a liability account")
+        if fund_id is not None:
+            _g["_fund_row"](conn, fund_id)
+        link_id = conn.execute("""INSERT INTO acct_bank_links
+            (display_name, link_kind, ledger_account_id, fund_id, idempotency_key)
+            VALUES (?, ?, ?, ?, ?)""",
+                               (display_name, link_kind, ledger_account_id, fund_id, idempotency_key)).lastrowid
+        return _bank_link_dict(conn, link_id)
+
+    return _g["_run"](conn, idempotency_key, "create_bank_link",
+                     {"display_name": display_name, "link_kind": link_kind, "ledger_account_id": ledger_account_id},
+                     work)
+
+
+def _bank_link_dict(conn, link_id: int) -> dict:
+    row = conn.execute("SELECT * FROM acct_bank_links WHERE id = ?", (link_id,)).fetchone()
+    if row is None:
+        raise _g["NotFound"](f"no bank link {link_id}")
+    return dict(row)
+
+
+def bank_links(conn, active_only: bool = True) -> list[dict]:
+    sql = "SELECT id FROM acct_bank_links"
+    if active_only:
+        sql += " WHERE is_active = 1"
+    return [_bank_link_dict(conn, r["id"]) for r in conn.execute(sql + " ORDER BY id")]
+
+
+def import_bank_file(conn, idempotency_key: str, cash_account_id: int, imported_on: str, file_text: str, *,
+                     format: str = "csv", filename: str | None = None, bank_link_id: int | None = None) -> dict:
+    if format == "csv":
+        return import_bank_csv(conn, idempotency_key, cash_account_id, imported_on, file_text, filename=filename,
+                               bank_link_id=bank_link_id)
+    if format in ("ofx", "qfx"):
+        lines = _parse_ofx(file_text)
+        return _import_bank_lines(conn, idempotency_key, cash_account_id, imported_on, lines, format=format,
+                                  filename=filename, bank_link_id=bank_link_id)
+    if format == "qif":
+        lines = _parse_qif(file_text)
+        return _import_bank_lines(conn, idempotency_key, cash_account_id, imported_on, lines, format=format,
+                                  filename=filename, bank_link_id=bank_link_id)
+    raise ValueError("format must be csv, ofx, qfx or qif")
+
+
 def import_bank_csv(conn, idempotency_key: str, cash_account_id: int, imported_on: str, csv_text: str,
-                    filename: str | None = None) -> dict:
+                    filename: str | None = None, bank_link_id: int | None = None) -> dict:
     _g["_positive_int"]("cash_account_id", cash_account_id)
     _g["_date"]("imported_on", imported_on)
     if filename is not None:
         filename = _g["_clean_text"]("filename", filename)
     lines = _parse_bank_csv(csv_text)
+    return _import_bank_lines(conn, idempotency_key, cash_account_id, imported_on, lines, format="csv",
+                              filename=filename, bank_link_id=bank_link_id)
+
+
+def _import_bank_lines(conn, idempotency_key, cash_account_id, imported_on, lines, *, format, filename, bank_link_id):
     if not lines:
-        raise ValueError("CSV has no data rows")
+        raise ValueError("import file has no transactions")
+    if bank_link_id is not None:
+        _bank_link_dict(conn, bank_link_id)
 
     def work():
         import_id = conn.execute("""INSERT INTO acct_bank_imports (cash_account_id, imported_on, filename,
-                                                                   idempotency_key)
-                                    VALUES (?, ?, ?, ?)""",
-                                 (cash_account_id, imported_on, filename, idempotency_key)).lastrowid
+                                                                   idempotency_key, format, bank_link_id)
+                                    VALUES (?, ?, ?, ?, ?, ?)""",
+                                 (cash_account_id, imported_on, filename, idempotency_key, format,
+                                  bank_link_id)).lastrowid
+        inserted = 0
         for i, line in enumerate(lines, start=1):
+            raw_dedupe = line.get("dedupe_key")
+            dedupe = (_scoped_dedupe_key(cash_account_id, raw_dedupe) if raw_dedupe
+                      else _line_dedupe_hash(cash_account_id, line["transaction_date"], line["amount_cents"],
+                                            line["description"]))
+            if conn.execute("SELECT 1 FROM acct_bank_import_lines WHERE dedupe_key = ?", (dedupe,)).fetchone():
+                continue
             conn.execute("""INSERT INTO acct_bank_import_lines (import_id, line_no, transaction_date,
-                                                                amount_cents, description)
-                            VALUES (?, ?, ?, ?, ?)""",
-                         (import_id, i, line["transaction_date"], line["amount_cents"], line["description"]))
-        return bank_import(conn, import_id)
+                                                                amount_cents, description, dedupe_key)
+                            VALUES (?, ?, ?, ?, ?, ?)""",
+                         (import_id, i, line["transaction_date"], line["amount_cents"], line["description"], dedupe))
+            inserted += 1
+        out = bank_import(conn, import_id)
+        out["inserted_lines"] = inserted
+        out["skipped_duplicates"] = len(lines) - inserted
+        return out
 
-    return _g["_run"](conn, idempotency_key, "import_bank_csv",
-                     {"cash_account_id": cash_account_id, "imported_on": imported_on, "line_count": len(lines)},
-                     work)
+    command = "import_bank_csv" if format == "csv" else "import_bank_file"
+    return _g["_run"](conn, idempotency_key, command,
+                     {"cash_account_id": cash_account_id, "imported_on": imported_on, "format": format,
+                      "line_count": len(lines)}, work)
 
 
 def _parse_bank_csv(csv_text: str) -> list[dict]:
@@ -335,6 +468,102 @@ def _parse_bank_csv(csv_text: str) -> list[dict]:
                     "amount_cents": int(amt),
                     "description": _g["_clean_text"]("description", desc)})
     return out
+
+
+def _parse_ofx(text: str) -> list[dict]:
+    """Minimal OFX 1.x STMTTRN parser (educational; no live bank API)."""
+    start = text.find("<STMTTRN>")
+    if start < 0:
+        raise ValueError("OFX/QFX has no STMTTRN transactions")
+    chunk = text[start:]
+    out = []
+    pos = 0
+    while True:
+        txn_start = chunk.find("<STMTTRN>", pos)
+        if txn_start < 0:
+            break
+        txn_end = chunk.find("</STMTTRN>", txn_start)
+        if txn_end < 0:
+            break
+        block = chunk[txn_start:txn_end]
+        pos = txn_end + 9
+
+        def _tag(name: str) -> str | None:
+            open_tag = f"<{name}>"
+            close_tag = f"</{name}>"
+            i = block.find(open_tag)
+            if i < 0:
+                return None
+            j = block.find(close_tag, i)
+            if j < 0:
+                j = block.find("<", i + len(open_tag))
+                return block[i + len(open_tag): j].strip() if j > i else None
+            return block[i + len(open_tag): j].strip()
+
+        dt = _tag("DTPOSTED") or _tag("DTUSER")
+        if not dt:
+            continue
+        date_part = dt[:8]
+        d = f"{date_part[0:4]}-{date_part[4:6]}-{date_part[6:8]}"
+        _g["_date"]("date", d)
+        amt_raw = _tag("TRNAMT") or "0"
+        try:
+            cents = int(round(float(amt_raw) * 100))
+        except ValueError:
+            raise ValueError(f"invalid TRNAMT {amt_raw!r}")
+        desc = _tag("NAME") or _tag("MEMO") or "OFX transaction"
+        fitid = _tag("FITID")
+        line = {"transaction_date": d, "amount_cents": cents,
+                "description": _g["_clean_text"]("description", desc)}
+        if fitid:
+            line["dedupe_key"] = f"fitid:{fitid}"
+        out.append(line)
+    if not out:
+        raise ValueError("OFX/QFX has no parsable transactions")
+    return out
+
+
+def _parse_qif(text: str) -> list[dict]:
+    """Minimal QIF (^-terminated records)."""
+    out = []
+    fields: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line == "^":
+            if fields:
+                out.append(_qif_record(fields))
+            fields = {}
+            continue
+        if len(line) >= 2:
+            fields[line[0]] = line[1:]
+    if fields:
+        out.append(_qif_record(fields))
+    if not out:
+        raise ValueError("QIF has no records")
+    return out
+
+
+def _qif_record(fields: dict[str, str]) -> dict:
+    d = fields.get("D", "")
+    if len(d) >= 8 and "/" in d:
+        parts = d.replace("'", "").split("/")
+        if len(parts) == 3:
+            d = f"{parts[2]}-{int(parts[0]):02d}-{int(parts[1]):02d}"
+    elif len(d) >= 8 and d[4] == "-":
+        pass
+    elif len(d) == 8 and d.isdigit():
+        d = f"{d[0:4]}-{d[4:6]}-{d[6:8]}"
+    _g["_date"]("date", d)
+    amt_raw = fields.get("T") or fields.get("U") or "0"
+    cents = int(round(float(amt_raw.replace(",", "")) * 100))
+    desc = fields.get("P") or fields.get("M") or "QIF transaction"
+    record = {"transaction_date": d, "amount_cents": cents,
+              "description": _g["_clean_text"]("description", desc)}
+    if fields.get("N"):
+        record["dedupe_key"] = f"qif:{fields['N']}"
+    return record
 
 
 def bank_import(conn, import_id: int) -> dict:
