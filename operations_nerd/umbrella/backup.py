@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from db import db as d
 from umbrella import businesses
+from umbrella.file_privacy import open_private, restrict_private_path
 
 
 class BackupToolError(RuntimeError):
@@ -128,7 +129,7 @@ def backup_scoped_business(account_id,business_id,directory=None,*,url=None):
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')
     target=folder/f'business-{business_id}-{stamp}-{uuid4().hex[:10]}.dump'
     partial=target.with_suffix('.partial')
-    descriptor=os.open(partial,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    descriptor=open_private(partial)
     os.close(descriptor)
     try:
         result=subprocess.run([str(_resolve_executable(Path(dump_tool))),'--format=custom','--no-owner','--no-acl','--no-password',
@@ -137,13 +138,15 @@ def backup_scoped_business(account_id,business_id,directory=None,*,url=None):
             raise RuntimeError('Consistent business backup failed; no schema upgrade was attempted')
         checksum=_digest(partial)
         partial.replace(target)
+        restrict_private_path(target)
         metadata={'business_id':business_id,'owner_key':str(account_id),'sha256':checksum,
                   'created_at':datetime.now(timezone.utc).isoformat(),'database_name':database_name,
                   'postgres_major':server_major,'backup_tool_major':server_major}
         manifest=target.with_suffix('.json')
-        descriptor=os.open(manifest,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        descriptor=open_private(manifest)
         with os.fdopen(descriptor,'w') as output:
             json.dump(metadata,output,indent=2)
+        restrict_private_path(manifest)
         from umbrella.backup_storage import store_archive
         remote = store_archive(target, manifest)
         return {'archive':str(target),'manifest':str(manifest),'sha256':checksum,'business_id':business_id,'remote':remote}

@@ -3,6 +3,8 @@ import hashlib,json,os,re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from umbrella.file_privacy import open_private, restrict_private_path
+
 
 def _client():
     names=['BUCKET','ENDPOINT','ACCESS_KEY_ID','SECRET_ACCESS_KEY','REGION']
@@ -30,8 +32,9 @@ def store_archive(archive,manifest=None):
     if manifest is None:
         manifest=archive.with_suffix('.json')
         digest=hashlib.sha256(archive.read_bytes()).hexdigest()
-        fd=os.open(manifest,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        fd=open_private(manifest)
         with os.fdopen(fd,'w') as f:json.dump({'sha256':digest,'archive':archive.name},f)
+        restrict_private_path(manifest)
     try:
         for path in (archive,Path(manifest)):
             with path.open('rb') as body:
@@ -52,11 +55,12 @@ def download_archive(filename,directory):
     try:
         for name in (filename,filename[:-5]+'.json'):
             target=directory/name
-            fd=os.open(target,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+            fd=open_private(target)
             paths.append(target)
             obj=client.get_object(Bucket=bucket,Key='archives/'+name)
             with os.fdopen(fd,'wb') as out:
                 for chunk in obj['Body'].iter_chunks(chunk_size=1048576):out.write(chunk)
+            restrict_private_path(target)
         expected=json.loads(paths[1].read_text())['sha256']
         if hashlib.sha256(paths[0].read_bytes()).hexdigest()!=expected:raise RuntimeError('checksum mismatch')
     except Exception:

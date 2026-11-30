@@ -74,8 +74,9 @@ class RecoveryTests(flow.UmbrellaHTTPTests):
         with tempfile.TemporaryDirectory(prefix='business-recovery-proof-') as directory:
             saved=backup_business(aid,self.bid,directory)
             archive=Path(saved['archive'])
-            self.assertEqual(archive.stat().st_mode&0o777,0o600)
-            self.assertEqual(Path(saved['manifest']).stat().st_mode&0o777,0o600)
+            from umbrella.file_privacy import assert_owner_only_private_file
+            assert_owner_only_private_file(archive)
+            assert_owner_only_private_file(Path(saved['manifest']))
             recovered=restore_copy(aid,self.bid,archive)
             try:
                 self.assertTrue(recovered['verified'])
