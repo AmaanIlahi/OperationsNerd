@@ -5,7 +5,7 @@ BusinessModules.register('accounting', {
     customer: {label: 'Customers', names: ['client'], fields: {name: {label: 'Name', type: 'text'}, address: {label: 'Shipping address', type: 'text', optional: true}}},
     supplier: {label: 'Suppliers', names: ['vendor'], fields: {name: {label: 'Name', type: 'text'}, address: {label: 'Address', type: 'text', optional: true}}},
   },
-  setupDescription: 'Accounting uses the existing customers and suppliers. Enabling it creates a USD prototype chart of accounts and a General fund. Bills, invoices, payments and journal entries are recorded only when you explicitly submit them.',
+  setupDescription: 'Accounting uses the existing customers and suppliers. Enabling it creates a USD prototype chart of accounts and a General fund. Bills, invoices, payments and journal entries are recorded only when you explicitly submit them. Cash and restricted-fund checks use intraday posting order (entry date, then entry id). Admin overrides use the host session actor_id, not request-body names.',
   renderWorkspace(ctx, w, h) {
     const {el, table, form, action, field, select, money, day, label, input} = h;
     const accounts = w.accounts || [], active = accounts.filter(account => account.is_active !== false), funds = w.funds || [];

@@ -52,11 +52,19 @@ def walkthrough(conn, say=print) -> dict:
         mark = f"  [{account['role']}]" if account["role"] else ""
         say(f"   {account['code']} {account['name']:<22} {account['account_type']}{mark}")
 
+    gen = a.default_fund_id(conn) if a.schema_version(conn) >= 4 else None
+    if a.basics_enabled(conn):
+        for code in ("1000", "1010"):
+            cash_id = a.account_by_code(conn, code)["account_id"]
+            a.map_cash_account(conn, f"demo:map:{code}", cash_id, gen)
+        say(f"   Cash accounts mapped to fund {gen}")
+
     say("\n2. The owner puts 5,000.00 in, as one balanced entry")
-    opening = a.post_journal_entry(conn, "demo:opening", "2026-01-01", "Owner's opening capital", [
-        {"account_code": "1000", "debit_cents": 500_000},
-        {"account_code": "3000", "credit_cents": 500_000},
-    ])
+    opening_lines = [{"account_code": "1000", "debit_cents": 500_000},
+                     {"account_code": "3000", "credit_cents": 500_000}]
+    if gen is not None:
+        opening_lines = [{**line, "fund_id": gen} for line in opening_lines]
+    opening = a.post_journal_entry(conn, "demo:opening", "2026-01-01", "Owner's opening capital", opening_lines)
     for line in opening["lines"]:
         side = f"debit {money(line['debit_cents'])}" if line["debit_cents"] else f"credit {money(line['credit_cents'])}"
         say(f"   {line['account_code']} {line['account_name']:<22} {side}")
