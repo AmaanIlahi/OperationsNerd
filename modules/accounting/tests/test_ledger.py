@@ -62,17 +62,32 @@ def chart(conn) -> dict:
     return out
 
 
+def _test_admin(conn, monkeypatch=None) -> str:
+    import os
+    if monkeypatch:
+        monkeypatch.setenv("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
+    else:
+        os.environ["ACCOUNTING_ALLOW_ADMIN_SETUP"] = "1"
+    if "test-admin" not in a._auth.admin_usernames(conn):
+        try:
+            a.register_admin_user(conn, "test-admin", "secret-password")
+        except (ValueError, sqlite3.IntegrityError):
+            pass
+    return "test-admin"
+
+
 def seed_unrestricted_cash(conn, amount_cents: int = 1_000_000_000, key: str = "seed:cash") -> None:
     """Opening cash in the default fund so payments respect non-negative cash (migration 0005)."""
     if not a.basics_enabled(conn):
         return
+    actor = _test_admin(conn)
     gen = a.default_fund_id(conn)
     for code in ("1000", "1010"):
         try:
             cash_id = a.account_by_code(conn, code)["account_id"]
         except a.NotFound:
             continue
-        a.map_cash_account(conn, f"{key}:map:{code}", cash_id, gen)
+        a.map_cash_account(conn, f"{key}:map:{code}", cash_id, gen, actor=actor)
     a.post_journal_entry(conn, key, "2020-01-01", "Opening cash for tests", [
         {"account_code": "1000", "debit_cents": amount_cents, "fund_id": gen},
         {"account_code": "3000", "credit_cents": amount_cents, "fund_id": gen},

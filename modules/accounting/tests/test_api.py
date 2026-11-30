@@ -63,6 +63,7 @@ CHART = [("1000", "Bank", "asset", None), ("1010", "Petty cash", "asset", None),
 
 
 def seeded(name: str) -> Calls:
+    os.environ["ACCOUNTING_ALLOW_ADMIN_SETUP"] = "1"
     s = Calls(client(name))
     for code, label, kind, role in CHART:
         s.write("POST", "/accounting/accounts", {"code": code, "name": label, "account_type": kind,
@@ -71,6 +72,11 @@ def seeded(name: str) -> Calls:
             key="customer", expect=201)
     s.write("POST", "/accounting/suppliers", {"name": "Dockside Roastery", "payment_terms_days": 30},
             key="supplier", expect=201)
+    admin_user = f"api-admin-{name}"
+    s.write("POST", "/accounting/auth/register", {"username": admin_user, "password": "secret-password"},
+            key="register-admin", expect=200)
+    login = s.c.post("/accounting/auth/login", json={"username": admin_user, "password": "secret-password"})
+    assert login.status_code == 200, login.text
     s.write("POST", "/accounting/cash-accounts/map", {"account_id": 1, "fund_id": 1, "is_cash": True},
             key="map:bank", expect=200)
     s.write("POST", "/accounting/journal", {

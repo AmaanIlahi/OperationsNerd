@@ -27,8 +27,11 @@ def fresh(name):
 
 
 def map_bank_to_fund(conn, fund_id):
+    from test_ledger import _test_admin
+    _test_admin(conn)
     bank = a.account_by_code(conn, "1000")["account_id"]
-    a.map_cash_account(conn, f"map:{fund_id}", bank, fund_id)
+    actor = a._auth.admin_usernames(conn)[0]
+    a.map_cash_account(conn, f"map:{fund_id}", bank, fund_id, actor=actor)
 
 
 def equity_pair(conn):
@@ -135,7 +138,8 @@ def test_reports_without_fund_filter_unchanged_and_statement_of_activities():
     bank = a.account_by_code(conn, "1000")["account_id"]
     petty = a.account_by_code(conn, "1010")["account_id"]
     map_bank_to_fund(conn, forest)
-    a.map_cash_account(conn, "map:petty", petty, gen)
+    actor = a._auth.admin_usernames(conn)[0]
+    a.map_cash_account(conn, "map:petty", petty, gen, actor=actor)
     rev = a.account_by_code(conn, "4000")["account_id"]
     a.record_grant_receipt(conn, "g-gen", gen, "2026-01-05", 100_000, petty, rev, "Unrestricted grant")
     a.record_grant_receipt(conn, "g-fr", forest, "2026-01-06", 200_000, bank, rev, "Forest grant")

@@ -71,6 +71,9 @@ def post(conn, *, actor_id, request_key, entry_date, memo, lines, source="manual
         funds[fund] = funds.get(fund, 0) + d - c
     if debit != credit or debit == 0 or debit > MAX_MINOR or any(funds.values()):
         raise AccountingError("Debits and credits must balance overall and within every fund")
+    from . import basics as _basics
+    if _basics.basics_enabled(conn):
+        _basics.check_before_post(conn, normalized, general)
     identifier = conn.execute("""INSERT INTO accounting.journal_entries
         (entry_date,memo,source,source_ref,currency,total_minor,reverses_id,actor_id,request_key)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",

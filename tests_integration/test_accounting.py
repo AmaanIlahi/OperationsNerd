@@ -32,6 +32,13 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         workspace = self.finance()
         self.accounts = {row["code"]: row["id"] for row in workspace["accounts"]}
         self.general = next(row["id"] for row in workspace["funds"] if row["is_default"])
+        owner = self.response(self.owner.get("/api/auth/me"))
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("INSERT INTO accounting.admin_accounts(account_id) VALUES(%s) ON CONFLICT DO NOTHING",
+                         (owner["id"],))
+
+    def map_cash_fund(self, fund_id):
+        return self.accounting("map_cash_account", {"account_id": self.accounts["1000"], "fund_id": fund_id})
 
     def finance(self):
         return self.response(self.owner.get(self.accounting_base + "/workspace"))
@@ -105,6 +112,7 @@ class AccountingTests(flow.UmbrellaHTTPTests):
     def test_four_fund_regressions_capital_release_permanent_and_backdating(self):
         temporary = self.create_fund("TEMP")
         self.grant(temporary)
+        self.map_cash_fund(temporary)
         self.assertEqual(self.fund(temporary)["net_assets_minor"], 10000)
         self.assertEqual(self.fund(temporary)["available_minor"], 10000)
         capital = [{"account_id": self.accounts["1500"], "debit_minor": 4000},
@@ -124,6 +132,7 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         self.assertEqual(self.fund(permanent)["available_minor"], 10000)
         backdated = self.create_fund("BACK")
         self.grant(backdated, dated=(self.today - timedelta(days=10)).isoformat())
+        self.map_cash_fund(backdated)
         expense = lambda value: [{"account_id": self.accounts["5000"], "debit_minor": value},
                                  {"account_id": self.accounts["1000"], "credit_minor": value}]
         self.journal(expense(8000), fund=backdated, dated=(self.today - timedelta(days=1)).isoformat())
@@ -156,6 +165,7 @@ class AccountingTests(flow.UmbrellaHTTPTests):
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM accounting.command_requests WHERE idempotency_key='raw-unbalanced'").fetchone()["n"], 0)
         fund = self.create_fund("RAW")
         self.grant(fund, amount=100)
+        self.map_cash_fund(fund)
         with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
             # Bypass the Python ledger entirely: a balanced capital purchase
             # still cannot exceed the restricted fund's available capacity.

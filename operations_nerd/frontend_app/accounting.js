@@ -122,8 +122,30 @@ BusinessModules.register('accounting', {
       el('p', {class: 'muted', text: 'Trial balance totals: ' + money(w.trial_balance?.total_debits_minor) + ' USD debit; ' + money(w.trial_balance?.total_credits_minor) + ' USD credit.'}),
       table('Receivables aging', w.ar_aging?.rows || [], [['Invoice', row => row.number], ['Customer', row => row.party_name], ['Due', row => row.due_date], ['Remaining (USD)', row => money(row.remaining_minor)], ['Days overdue', row => row.days_overdue]]),
       table('Payables aging', w.ap_aging?.rows || [], [['Bill', row => row.number], ['Supplier', row => row.party_name], ['Due', row => row.due_date], ['Remaining (USD)', row => money(row.remaining_minor)], ['Days overdue', row => row.days_overdue]]));
+    const rules = () => el('div', null,
+      table('Cash rules', w.constraint_rules || [], [['Rule', r => r.name], ['Enforced', r => r.enforced ? 'Yes' : 'Suspended'], ['Description', r => r.description]]),
+      el('div', {class: 'logistics-grid'},
+        form('Suspend rule (admin)', {rule_name: select('Rule', (w.constraint_rules || []).map(r => [r.name, r.name])), reason: text('Reason')}, 'suspend_constraint'),
+        form('Reinstate rule (admin)', {rule_name: select('Rule', (w.constraint_rules || []).map(r => [r.name, r.name])), reason: text('Reason')}, 'reinstate_constraint')),
+      form('Map cash account to fund (admin)', {account_id: select('Cash account', accountOptions(cash)), fund_id: select('Fund', fundOptions(funds))}, 'map_cash_account'));
+    const bank = () => el('div', null,
+      table('Bank/card links', w.bank_links || [], [['Name', r => r.display_name], ['Kind', r => r.link_kind], ['Account', r => r.ledger_account_id]]),
+      form('Create bank link', {display_name: text('Display name'), link_kind: select('Kind', [['bank', 'Bank'], ['card', 'Card']]),
+        ledger_account_id: select('Ledger account', accountOptions(active)), fund_id: select('Fund', fundOptions(funds), true)}, 'create_bank_link'),
+      form('Import bank file (CSV/OFX)', {cash_account_id: select('Cash account', accountOptions(cash)), imported_on: date('Imported on'),
+        format: select('Format', [['csv', 'CSV'], ['ofx', 'OFX'], ['qfx', 'QFX']]), file_text: text('File contents')}, 'import_bank_file'));
+    const budgets = () => el('div', null,
+      form('Create budget period', {name: text('Name'), start_date: date('Start'), end_date: date('End'),
+        lines: text('Lines JSON', '[{"account_id":0,"amount_minor":0}]', true)}, 'create_budget', body => {
+        const parsed = JSON.parse(body.lines || '[]');
+        return {...body, lines: parsed};
+      }, 'Provide lines as JSON array with account_id and amount_minor.'));
     return el('div', null, el('p', {class: 'muted', text: 'USD bookkeeping for invoices, bills, journal entries and restricted funds. Payments record completed bank or cash movements.'}),
-      h.tabs(['Overview', 'Invoices', 'Bills', 'Journal', 'Funds', 'Accounts'], tab => tab === 'Overview' ? el('div', null, overview(), paymentTiming()) : tab === 'Invoices' ? documents('invoice') : tab === 'Bills' ? documents('bill') : tab === 'Journal' ? journal() : tab === 'Funds' ? fundView() : accountView()),
+      h.tabs(['Overview', 'Invoices', 'Bills', 'Journal', 'Funds', 'Accounts', 'Cash rules', 'Bank', 'Budgets'],
+        tab => tab === 'Overview' ? el('div', null, overview(), paymentTiming())
+          : tab === 'Invoices' ? documents('invoice') : tab === 'Bills' ? documents('bill')
+          : tab === 'Journal' ? journal() : tab === 'Funds' ? fundView() : tab === 'Accounts' ? accountView()
+          : tab === 'Cash rules' ? rules() : tab === 'Bank' ? bank() : budgets()),
       w.limitations?.length ? el('details', {class: 'logistics-settings'}, el('summary', {text: 'Accounting coverage'}), el('ul', null, w.limitations.map(text => el('li', {text})))) : null);
   },
 });

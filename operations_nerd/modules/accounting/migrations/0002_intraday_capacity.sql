@@ -37,12 +37,12 @@ BEGIN
   SELECT l.fund_id,j.entry_date,j.id AS entry_id,
     sum(CASE
       WHEN a.account_type IN('income','equity') THEN l.credit_minor-l.debit_minor
-      WHEN a.account_type='expense' OR a.is_capital THEN l.debit_minor-l.credit_minor ELSE 0 END) AS delta
+      WHEN a.account_type='expense' OR a.is_capital THEN l.credit_minor-l.debit_minor ELSE 0 END) AS delta
   FROM journal_lines l JOIN journal_entries j ON j.id=l.entry_id JOIN accounts a ON a.id=l.account_id
   JOIN funds f ON f.id=l.fund_id WHERE f.restriction_type<>'unrestricted' GROUP BY l.fund_id,j.entry_date,j.id),
  timeline AS(SELECT fund_id,entry_date,entry_id,
   sum(delta) OVER(PARTITION BY fund_id ORDER BY entry_date,entry_id ROWS UNBOUNDED PRECEDING) AS available FROM moves)
   SELECT 1 FROM timeline WHERE available<0)
- THEN RAISE EXCEPTION 'Restricted fund capacity would be negative after an entry in posting order' USING ERRCODE='23514'; END IF;
+ THEN RAISE EXCEPTION 'Restricted fund capacity would be negative on this or a later posted date' USING ERRCODE='23514'; END IF;
  RETURN NULL;
 END $$;

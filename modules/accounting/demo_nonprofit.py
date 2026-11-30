@@ -57,8 +57,12 @@ def walkthrough(conn, say=print) -> dict:
     bank_id = a.account_by_code(conn, "1000")["account_id"]
     forest_bank = a.account_by_code(conn, "1010")["account_id"]
     if a.basics_enabled(conn):
-        a.map_cash_account(conn, "demo:map:bank", bank_id, default_fund["fund_id"])
-        a.map_cash_account(conn, "demo:map:forest-bank", forest_bank, forest["fund_id"])
+        os.environ.setdefault("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
+        if not a._auth.admin_usernames(conn):
+            a.register_admin_user(conn, "demo-admin", "demo-password-ok")
+        demo_actor = a._auth.admin_usernames(conn)[0]
+        a.map_cash_account(conn, "demo:map:bank", bank_id, default_fund["fund_id"], actor=demo_actor)
+        a.map_cash_account(conn, "demo:map:forest-bank", forest_bank, forest["fund_id"], actor=demo_actor)
         a.post_journal_entry(conn, "demo:forest-seed", "2026-01-01", "Forest operating cash seed", [
             {"account_code": "1010", "debit_cents": 100, "fund_id": forest["fund_id"]},
             {"account_code": "3000", "credit_cents": 100, "fund_id": forest["fund_id"]},

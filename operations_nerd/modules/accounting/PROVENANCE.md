@@ -30,8 +30,11 @@ accounting policy. One explicit currency (USD) is supported. No tax engine,
 foreign exchange, payroll calculation, or live bank feeds (Plaid/TrueLayer).
 Forward migration `migrations/0002_intraday_capacity.sql` aligns restricted-fund
 capacity checks with SQLite migration 0006 intraday posting order. Standalone
-SQLite also adds installer-selected admin login, bank/card links and CSV/OFX/QFX/QIF
-import (educational prototype only). PostgreSQL bank reconciliation and admin login
+PostgreSQL adds forward migrations `0003_accounting_basics.sql` and `0004_intraday_cash_guards.sql`:
+cash-fund mapping, constraint suspend/reinstate with `actor_id`, intraday non-negative cash,
+bank links and CSV/OFX import, budgets, and reports via `basics.py`. Admins are host owner
+account ids in `accounting.admin_accounts` (env `ACCOUNTING_ADMIN_ACCOUNT_IDS`, default none).
+SQLite also adds installer-selected admin login, bank/card links and CSV/OFX/QFX/QIF import.
 for the host remain via authenticated `actor_id`, not the prototype cookie login.
 refund/credit-note workflow or automatic Logistics posting is claimed. Bills
 and payments are explicit owner actions. The module does not call other Nerds.

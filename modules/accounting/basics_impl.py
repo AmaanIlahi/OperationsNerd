@@ -203,7 +203,9 @@ def auth_me(conn, token: str | None) -> dict:
 
 
 def map_cash_account(conn, idempotency_key: str, account_id: int, fund_id: int | None, *,
-                     is_cash: bool = True) -> dict:
+                     actor: str | None = None, is_cash: bool = True) -> dict:
+    if _g["_auth"].auth_enabled(conn):
+        require_admin_actor(conn, actor or "")
     _g["_positive_int"]("account_id", account_id)
     if fund_id is not None:
         _g["_positive_int"]("fund_id", fund_id)
@@ -296,7 +298,11 @@ def auto_approve_policy(conn) -> dict:
 
 
 def set_auto_approve_policy(conn, idempotency_key: str, *, bill_payment_threshold_cents: int,
-                            invoice_payment_threshold_cents: int) -> dict:
+                            invoice_payment_threshold_cents: int, actor: str | None = None) -> dict:
+    if actor is not None:
+        require_admin_actor(conn, actor)
+    elif _g["_auth"].auth_enabled(conn):
+        require_admin_actor(conn, "")
     bill_payment_threshold_cents = _g["_cents"]("bill_payment_threshold_cents", bill_payment_threshold_cents,
                                                 allow_zero=True)
     invoice_payment_threshold_cents = _g["_cents"]("invoice_payment_threshold_cents",

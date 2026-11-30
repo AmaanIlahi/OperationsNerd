@@ -54,9 +54,13 @@ def walkthrough(conn, say=print) -> dict:
 
     gen = a.default_fund_id(conn) if a.schema_version(conn) >= 4 else None
     if a.basics_enabled(conn):
+        os.environ.setdefault("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
+        if not a._auth.admin_usernames(conn):
+            a.register_admin_user(conn, "demo-admin", "demo-password-ok")
+        demo_actor = a._auth.admin_usernames(conn)[0]
         for code in ("1000", "1010"):
             cash_id = a.account_by_code(conn, code)["account_id"]
-            a.map_cash_account(conn, f"demo:map:{code}", cash_id, gen)
+            a.map_cash_account(conn, f"demo:map:{code}", cash_id, gen, actor=demo_actor)
         say(f"   Cash accounts mapped to fund {gen}")
 
     say("\n2. The owner puts 5,000.00 in, as one balanced entry")

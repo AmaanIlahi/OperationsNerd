@@ -31,9 +31,12 @@ def books(name: str) -> sqlite3.Connection:
 
 def bank(conn) -> int:
     if a.basics_enabled(conn):
+        from test_ledger import _test_admin
+        _test_admin(conn)
         gen = a.default_fund_id(conn)
         cash_id = a.account_by_code(conn, "1000")["account_id"]
-        a.map_cash_account(conn, f"reports:map:{id(conn)}", cash_id, gen)
+        actor = a._auth.admin_usernames(conn)[0]
+        a.map_cash_account(conn, f"reports:map:{id(conn)}", cash_id, gen, actor=actor)
     return a.account_by_code(conn, "1000")["account_id"]
 
 
@@ -50,7 +53,7 @@ def a_year(conn) -> dict:
     supplier = a.add_supplier(conn, "s1", "Dockside Roastery")
     gen = a.default_fund_id(conn) if a.basics_enabled(conn) else None
     if gen is not None:
-        a.map_cash_account(conn, "year:map", a.account_by_code(conn, "1000")["account_id"], gen)
+        bank(conn)
     cap_lines = [{"account_code": "1000", "debit_cents": 500_000}, {"account_code": "3000", "credit_cents": 500_000}]
     if gen is not None:
         for line in cap_lines:

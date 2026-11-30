@@ -5,6 +5,7 @@ from pathlib import Path
 from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
+from . import admin
 from .errors import AccountingError, Forbidden
 
 SCHEMA = Path(__file__).with_name("schema.sql")
@@ -73,4 +74,6 @@ def initialize_database(conn, business_key):
             conn.execute("INSERT INTO accounting.schema_migrations(version,checksum) VALUES('001_accounting',%s)", (checksum,))
             applied.append("001_accounting")
     applied.extend(_apply_forward(conn))
+    if applied:
+        admin.bootstrap_admin_accounts(conn)
     return applied

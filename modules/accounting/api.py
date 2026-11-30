@@ -614,10 +614,12 @@ def auth_me(request: Request, conn=Depends(get_conn)):
 
 
 @router.post("/cash-accounts/map")
-def map_cash_account(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+def map_cash_account(body: dict, key: str = Depends(_key), actor: str = Depends(require_admin), conn=Depends(get_conn)):
     _check_body(body, {"account_id"}, {"fund_id", "is_cash"})
+    if body.get("actor") is not None:
+        raise HTTPException(422, "actor must come from the authenticated session, not the request body")
     return _call(accounting.map_cash_account, conn, key, body["account_id"], body.get("fund_id"),
-                 is_cash=body.get("is_cash", True))
+                 actor=actor, is_cash=body.get("is_cash", True))
 
 
 @router.get("/constraints")
@@ -650,11 +652,11 @@ def get_auto_approve_policy(conn=Depends(get_conn)):
 
 
 @router.patch("/auto-approve-policy")
-def patch_auto_approve_policy(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+def patch_auto_approve_policy(body: dict, key: str = Depends(_key), actor: str = Depends(require_admin), conn=Depends(get_conn)):
     _check_body(body, {"bill_payment_threshold_cents", "invoice_payment_threshold_cents"})
     return _call(accounting.set_auto_approve_policy, conn, key,
                  bill_payment_threshold_cents=body["bill_payment_threshold_cents"],
-                 invoice_payment_threshold_cents=body["invoice_payment_threshold_cents"])
+                 invoice_payment_threshold_cents=body["invoice_payment_threshold_cents"], actor=actor)
 
 
 @router.post("/bank-imports", status_code=201)

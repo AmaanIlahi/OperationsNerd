@@ -35,13 +35,14 @@ def test_suspend_requires_admin_and_rejects_spoofed_actor(monkeypatch):
     assert events[-1]["actor"] == "admin"
 
 
-def test_intraday_cash_payment_before_receipt_rejected():
+def test_intraday_cash_payment_before_receipt_rejected(monkeypatch):
     conn, _ = with_chart("intraday")
     gen = a.default_fund_id(conn)
     bank = a.account_by_code(conn, "1000")["account_id"]
     inc = a.account_by_code(conn, "4000")["account_id"]
     exp = a.account_by_code(conn, "5000")["account_id"]
-    a.map_cash_account(conn, "map", bank, gen)
+    _register(conn, monkeypatch)
+    a.map_cash_account(conn, "map", bank, gen, actor="admin")
     with pytest.raises(a.NegativeCash):
         a.post_journal_entry(conn, "pay", "2026-01-05", "Pay first", [
             {"account_id": exp, "debit_cents": 100, "fund_id": gen},
@@ -53,14 +54,15 @@ def test_intraday_cash_payment_before_receipt_rejected():
     ])
 
 
-def test_intraday_zero_then_pay_then_receipt_same_date_order():
+def test_intraday_zero_then_pay_then_receipt_same_date_order(monkeypatch):
     """Same date: payment 100 from zero must fail even if a later same-date receipt would net to zero."""
     conn, _ = with_chart("intraday2")
+    _register(conn, monkeypatch)
     gen = a.default_fund_id(conn)
     bank = a.account_by_code(conn, "1000")["account_id"]
     inc = a.account_by_code(conn, "4000")["account_id"]
     exp = a.account_by_code(conn, "5000")["account_id"]
-    a.map_cash_account(conn, "map", bank, gen)
+    a.map_cash_account(conn, "map", bank, gen, actor="admin")
     a.post_journal_entry(conn, "fund", "2026-06-01", "Deposit", [
         {"account_id": bank, "debit_cents": 100, "fund_id": gen},
         {"account_id": inc, "credit_cents": 100, "fund_id": gen},
@@ -77,11 +79,13 @@ def test_intraday_zero_then_pay_then_receipt_same_date_order():
 
 
 def test_ofx_dedupe_and_import(monkeypatch):
+    # monkeypatch used by map_cash below
     conn, _ = with_chart("ofx")
     ensure_test_cash(conn)
     gen = a.default_fund_id(conn)
     bank = a.account_by_code(conn, "1000")["account_id"]
-    a.map_cash_account(conn, "map", bank, gen)
+    _register(conn, monkeypatch)
+    a.map_cash_account(conn, "map", bank, gen, actor="admin")
     a.post_journal_entry(conn, "cap", "2026-01-01", "Cash", [
         {"account_code": "1000", "debit_cents": 50_000, "fund_id": gen},
         {"account_code": "3000", "credit_cents": 50_000, "fund_id": gen},

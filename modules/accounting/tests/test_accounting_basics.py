@@ -12,13 +12,15 @@ from test_ledger import chart, with_chart, ensure_test_cash
 import accounting as a
 
 TMP = tempfile.TemporaryDirectory(prefix="acct_basics_", ignore_cleanup_errors=True)
+PASSWORD = "secret-password"
 
 
 def map_bank(conn, fund_id, *, fund_cash: bool = True):
     if fund_cash:
         ensure_test_cash(conn)
     bank = a.account_by_code(conn, "1000")["account_id"]
-    a.map_cash_account(conn, f"map:{fund_id}", bank, fund_id)
+    actor = a._auth.admin_usernames(conn)[0]
+    a.map_cash_account(conn, f"map:{fund_id}", bank, fund_id, actor=actor)
 
 
 def test_map_cash_and_restricted_spend_requires_mapping():
@@ -63,11 +65,14 @@ def test_negative_cash_rejected_on_import_and_admin_override(monkeypatch):
     assert events[-1]["action"] == "suspend"
 
 
-def test_auto_approve_payment_and_threshold():
+def test_auto_approve_payment_and_threshold(monkeypatch):
     conn, _ = with_chart("auto_ap")
     gen = a.default_fund_id(conn)
     map_bank(conn, gen)
-    a.set_auto_approve_policy(conn, "pol", bill_payment_threshold_cents=5_000, invoice_payment_threshold_cents=5_000)
+    monkeypatch.setenv("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
+    a.register_admin_user(conn, "policy-admin", PASSWORD)
+    a.set_auto_approve_policy(conn, "pol", bill_payment_threshold_cents=5_000, invoice_payment_threshold_cents=5_000,
+                              actor="policy-admin")
     bank = a.account_by_code(conn, "1000")["account_id"]
     exp = a.account_by_code(conn, "5000")["account_id"]
     sup = a.add_supplier(conn, "s", "Vendor")
