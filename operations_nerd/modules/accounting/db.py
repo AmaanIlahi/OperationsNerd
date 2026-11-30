@@ -43,11 +43,9 @@ def run_command(conn, operation, key, payload, work):
                 if previous["operation"] != operation or previous["payload"] != canonical:
                     raise Conflict("Request key already belongs to another accounting operation or content")
                 return previous["result"]
-            conn.execute("""INSERT INTO accounting.command_requests(idempotency_key,operation,payload,result)
-                VALUES(%s,%s,%s,'{}'::jsonb)""", (key, operation, Jsonb(canonical)))
             result = json_value(work(conn))
-            conn.execute("UPDATE accounting.command_requests SET result=%s WHERE idempotency_key=%s",
-                         (Jsonb(result), key))
+            conn.execute("""INSERT INTO accounting.command_requests(idempotency_key,operation,payload,result)
+                VALUES(%s,%s,%s,%s)""", (key, operation, Jsonb(canonical), Jsonb(result)))
             return result
     except (psycopg.errors.UniqueViolation, psycopg.errors.ExclusionViolation):
         raise Conflict("This accounting identity or posting already exists") from None
