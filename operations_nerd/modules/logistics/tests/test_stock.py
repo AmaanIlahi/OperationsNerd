@@ -1,7 +1,7 @@
 """Real PostgreSQL acceptance tests: no mocked transactions or ledger balances."""
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
+import time
 import unittest
 
 import psycopg
@@ -9,7 +9,7 @@ import psycopg
 from .. import stock, purchasing
 from ..db import run_command
 from ..errors import Conflict, IdempotencyConflict, LogisticsError, ValidationError
-from .common import PostgresCase
+from .common import ROUNDS, SLOW, PostgresCase, slowed
 
 
 class StockTests(PostgresCase):
@@ -136,23 +136,21 @@ class StockTests(PostgresCase):
         self.assertEqual(stock.reserved(self.conn,self.item),2)
 
     def test_two_orders_cannot_both_reserve_last_unit(self):
-        stock.receive(self.conn,self.item,1,"PO","receive")
-        def claim(n):
-            with self.newconn() as conn:
-                return stock.reserve(conn,self.item,1,"order-"+str(n),"reserve-"+str(n))["reserved"]
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results=list(pool.map(claim,[1,2]))
-        self.assertEqual(sorted(results),[0,1])
-        self.assertEqual(stock.reserved(self.conn,self.item),1)
+        with slowed(stock,"available"):
+            for n in range(ROUNDS):
+                item=self.bind("item",f"last-unit-{n}")
+                stock.receive(self.conn,item,1,"PO",f"receive-{n}")
+                results=self.race(lambda conn,racer:stock.reserve(conn,item,1,f"order-{n}-{racer}",f"reserve-{n}-{racer}"))
+                self.assertEqual([r for r in results if isinstance(r,Exception)],[],n)   # a shortage, never an error
+                self.assertEqual(sorted(r["reserved"] for r in results),[0,1],n)
+                self.assertEqual(stock.reserved(self.conn,item),1)
 
     def test_duplicate_requests_racing_receive_once(self):
-        def receive(_):
-            with self.newconn() as conn:
-                return stock.receive(conn,self.item,3,"PO","same-request")
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results=list(pool.map(receive,[1,2]))
-        self.assertEqual(results[0],results[1])
-        self.assertEqual(stock.on_hand(self.conn,self.item),3)
+        with slowed(stock,"_record_receipt"):
+            for n in range(1,ROUNDS+1):
+                results=self.race(lambda conn,racer:stock.receive(conn,self.item,3,"PO",f"same-request-{n}"))
+                self.assertEqual(results[0],results[1],n)
+                self.assertEqual(stock.on_hand(self.conn,self.item),3*n)
 
     def test_delivery_multiple_customers_explicit_allocation_links_and_retry(self):
         d1=self._demand(2,"order-A"); d2=self._demand(3,"order-B")
@@ -182,21 +180,16 @@ class StockTests(PostgresCase):
             self.assertEqual(self.conn.execute(f"SELECT count(*) n FROM logistics.{table}").fetchone()["n"],0)
 
     def test_partial_receipts_and_concurrent_purchase_limit(self):
-        demand=self._demand(5)
-        pid,lid,allocs=self._po(5,[(demand["id"],5)])
-        aid=allocs[0][0]
-        def receipt(n):
-            try:
-                with self.newconn() as conn:
-                    return stock.receive_delivery(conn,"delivery-"+str(n),[self._line(lid,4,[(aid,demand["id"],4)])],"receive-"+str(n),"2026-10-27")
-            except LogisticsError:
-                return None
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results=list(pool.map(receipt,[1,2]))
-        self.assertEqual(sum(x is not None for x in results),1)
-        self.assertEqual(stock.on_hand(self.conn,self.item),4)
-        stock.receive_delivery(self.conn,"remainder",[self._line(lid,1,[(aid,demand["id"],1)])],"remainder","2026-10-27")
-        self.assertEqual(purchasing.purchase_progress(self.conn,purchase_order_id=pid)["lines"][0]["outstanding_quantity"],0)
+        with slowed(stock,"_record_receipt"):
+            for n in range(ROUNDS):
+                demand=self._demand(5,f"customer-{n}")
+                pid,lid,allocs=self._po(5,[(demand["id"],5)])
+                aid=allocs[0][0]
+                results=self.race(lambda conn,racer:stock.receive_delivery(conn,f"delivery-{n}-{racer}",[self._line(lid,4,[(aid,demand["id"],4)])],f"receive-{n}-{racer}","2026-10-27"))
+                self.assertEqual(sum(not isinstance(x,LogisticsError) for x in results),1,(n,results))
+                self.assertEqual(stock.on_hand(self.conn,self.item),5*n+4)
+                stock.receive_delivery(self.conn,f"remainder-{n}",[self._line(lid,1,[(aid,demand["id"],1)])],f"remainder-{n}","2026-10-27")
+                self.assertEqual(purchasing.purchase_progress(self.conn,purchase_order_id=pid)["lines"][0]["outstanding_quantity"],0)
 
     def test_shipment_five_states_delivery_terminal_and_no_stock_change_from_events(self):
         stock.receive(self.conn,self.item,4,"PO","receive")
@@ -294,21 +287,20 @@ class StockTests(PostgresCase):
         stock.add_shipment_line(self.conn,b,r["reservation_id"],1,"line3")
 
     def test_raw_sql_competing_reservations_share_resource_lock(self):
-        stock.receive(self.conn,self.item,1,"PO","receive")
-        def claim(n):
-            try:
-                with self.newconn() as conn:
-                    def write(c):
-                        c.execute("INSERT INTO logistics.stock_reservations(item_id,location_id,order_ref,quantity,request_key) VALUES(%s,%s,%s,1,%s)",(self.item,self.location,"order-"+str(n),"raw-"+str(n)))
-                        return {}
-                    run_command(conn,"raw.reserve","raw-"+str(n),{},write)
-                return True
-            except ValidationError:
-                return False
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results=list(pool.map(claim,[1,2]))
-        self.assertEqual(sum(results),1)
-        self.assertEqual(stock.reserved(self.conn,self.item),1)
+        for n in range(ROUNDS):
+            item=self.bind("item",f"raw-last-unit-{n}")
+            stock.receive(self.conn,item,1,"PO",f"receive-{n}")
+            def claim(conn,racer):
+                key=f"raw-{n}-{racer}"
+                def write(c):
+                    c.execute("INSERT INTO logistics.stock_reservations(item_id,location_id,order_ref,quantity,request_key) VALUES(%s,%s,%s,1,%s)",(item,self.location,key,key))
+                    time.sleep(SLOW)   # hold the resource lock the insert's trigger took
+                    return {}
+                return run_command(conn,"raw.reserve",key,{},write)
+            results=self.race(claim)
+            self.assertEqual(sum(not isinstance(x,LogisticsError) for x in results),1,(n,results))
+            self.assertTrue(all(isinstance(x,ValidationError) for x in results if isinstance(x,LogisticsError)),results)
+            self.assertEqual(stock.reserved(self.conn,item),1)
 
     def test_stock_isolated_by_location(self):
         other=self.bind("location","other")
