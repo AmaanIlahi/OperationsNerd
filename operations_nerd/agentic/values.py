@@ -14,6 +14,10 @@ from datetime import date
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PHONE_RE = re.compile(r"^[+0-9()\-.\s]{5,30}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# A number typed as text: plain digits, or digits grouped in threes with
+# commas ("1,234.50"). Anything else ("1,5", "1_000", non-ASCII digits) is
+# refused rather than guessed at.
+_NUMBER_RE = re.compile(r"^[+-]?(?:(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
 
 MAX_TEXT = 500
 MAX_LONG_TEXT = 20000
@@ -51,12 +55,16 @@ def coerce_value(ftype: str, options: list[str] | None, value) -> tuple[bool, ob
         if isinstance(value, (int, float)):
             number = value
         elif isinstance(value, str):
-            try:
-                number = float(value.strip().replace(",", ""))
-            except ValueError:
+            text = value.strip()
+            if not _NUMBER_RE.match(text):
                 return False, None, "must be a number"
-            if number.is_integer() and "." not in value and "e" not in value.lower():
-                number = int(number)
+            text = text.replace(",", "")
+            try:
+                number = float(text)
+            except (ValueError, OverflowError):
+                return False, None, "must be a number"
+            if "." not in text and "e" not in text.lower():
+                number = int(text)
         else:
             return False, None, "must be a number"
         if isinstance(number, float) and not math.isfinite(number):
