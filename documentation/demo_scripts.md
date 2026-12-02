@@ -119,6 +119,10 @@ dates are shown separately.
 Show separate create/post/payment actions, trial balance, balance sheet, income
 statement and aging. Keep the explanation within the prototype's USD scope.
 
+For a step-by-step journal table tied to the Logistics demos above (purchase bill,
+payments, customer invoice, explicit COGS) with fixed figures and a runnable local
+demo, see [docs/accounting-purchase-sale-demo.md](../docs/accounting-purchase-sale-demo.md).
+
 ## Fund accounting for a nonprofit — target 150 seconds
 
 “Restricted funds balance by fund. A temporary grant adds capacity once. A
