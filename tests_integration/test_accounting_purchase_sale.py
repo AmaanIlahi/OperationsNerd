@@ -1,7 +1,7 @@
 """Purchase/sale accounting walkthrough and logistics non-posting proof (PostgreSQL HTTP)."""
 import ast
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import psycopg
@@ -17,7 +17,8 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
     def setUp(self):
         super().setUp()
         self.today = scenario.OPEN_DATE
-        self.deadline = (self.today + timedelta(days=10)).isoformat()
+        self.logistics_today = datetime.now(timezone.utc).date()
+        self.deadline = (self.logistics_today + timedelta(days=10)).isoformat()
         self.response(
             self.owner.patch(
                 f"{self.base}/records/{self.entities['Order line']['key']}/{self.order_line['id']}",
@@ -67,10 +68,16 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
         self.assertEqual(self.journal_count(), before)
         self._receive_partial(po, line, allocation, demand, 4, "DELIVERY-4")
         self.assertEqual(self.journal_count(), before)
+        first_receipt = self._receive_partial(po, line, allocation, demand, 4, "DELIVERY-4")
         last_receipt = self._receive_partial(po, line, allocation, demand, 6, "DELIVERY-6")
         self.assertEqual(self.journal_count(), before)
-        reservation = last_receipt["lines"][0]["reservations"][0]["reservation_id"]
-        self._dispatch_from_demand(demand, reservation)
+        self._dispatch_partial(
+            demand,
+            [
+                (first_receipt["lines"][0]["reservations"][0]["reservation_id"], 4),
+                (last_receipt["lines"][0]["reservations"][0]["reservation_id"], 6),
+            ],
+        )
         self.assertEqual(self.journal_count(), before)
         self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM accounting.documents"), 0)
         self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM accounting.journal_entries"), before)
@@ -254,7 +261,6 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
         )
 
     def _logistics_purchase_approved(self):
-        from datetime import datetime, timedelta, timezone
         from uuid import uuid4
         self.response(
             self.owner.post(self.base + f"/logistics/orders/{self.order['id']}/submit", json={"idempotency_key": "acct-po-submit"})
@@ -275,7 +281,7 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
                 "pricing_kind": "unit",
                 "currency": "USD",
                 "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
-                "expected_date": scenario.OPEN_DATE.isoformat(),
+                "expected_date": self.logistics_today.isoformat(),
                 "quote_ref": "QUOTE-DEMO",
             },
         )
@@ -299,7 +305,7 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
         location = next(r["id"] for r in workspace["references"] if r["kind"] == "location")
         payload = {
             "delivery_ref": delivery_ref,
-            "received_on": scenario.OPEN_DATE.isoformat(),
+            "received_on": self.logistics_today.isoformat(),
             "lines": [
                 {
                     "po_line_id": line["id"],
@@ -314,19 +320,20 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
         }
         return self.logistics_cmd("receive_delivery", payload, key=delivery_ref)
 
-    def _dispatch_from_demand(self, demand, reservation_id):
+    def _dispatch_partial(self, demand, reservations):
         shipment = self.logistics_cmd("create_shipment", {"shipment_number": "SHIP-DEMO", "order_ref": demand["order_ref"]})
-        self.logistics_cmd(
-            "add_shipment_line",
-            {"shipment_id": shipment["shipment_id"], "reservation_id": reservation_id, "quantity": scenario.QTY},
-        )
+        for reservation_id, quantity in reservations:
+            self.logistics_cmd(
+                "add_shipment_line",
+                {"shipment_id": shipment["shipment_id"], "reservation_id": reservation_id, "quantity": quantity},
+            )
         self.logistics_cmd(
             "dispatch",
             {
                 "shipment_id": shipment["shipment_id"],
                 "carrier": "Demo Carrier",
                 "tracking_ref": "TRACK-DEMO",
-                "as_of": scenario.INVOICE_ISSUE.isoformat(),
+                "as_of": self.logistics_today.isoformat(),
             },
         )
 
