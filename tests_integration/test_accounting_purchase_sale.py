@@ -1,6 +1,7 @@
 """Purchase/sale accounting walkthrough and logistics non-posting proof (PostgreSQL HTTP)."""
 import ast
 import unittest
+from datetime import timedelta
 from pathlib import Path
 
 import psycopg
@@ -16,6 +17,13 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
     def setUp(self):
         super().setUp()
         self.today = scenario.OPEN_DATE
+        self.deadline = (self.today + timedelta(days=10)).isoformat()
+        self.response(
+            self.owner.patch(
+                f"{self.base}/records/{self.entities['Order line']['key']}/{self.order_line['id']}",
+                json={"values": {self.fields["Order line"]["Required by"]: self.deadline}},
+            )
+        )
         self.map_cash_fund(self.general)
         self.journal_count = lambda: len(self.finance()["journal"])
 
