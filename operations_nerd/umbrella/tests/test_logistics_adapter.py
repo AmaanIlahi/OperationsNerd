@@ -228,6 +228,105 @@ class AdapterTests(unittest.TestCase):
             adapter.invoke(self.aid, self.bid, BINDINGS, 'open_stock', {'item_id': fake['id'], 'location_id': location,
                 'quantity': 2, 'source_ref': 'opening count', 'idempotency_key': 'unmapped-opening'})
 
+    def _refs(self):
+        result = adapter.workspace(self.aid, self.bid, BINDINGS)
+        return (next(r['id'] for r in result['references'] if r['kind'] == 'item'),
+                next(r['id'] for r in result['references'] if r['kind'] == 'location'))
+
+    def _invoke(self, operation, payload):
+        return adapter.invoke(self.aid, self.bid, BINDINGS, operation, payload)
+
+    def _reservation(self, quantity=2, key='res'):
+        item, location = self._refs()
+        self._invoke('open_stock', {'item_id': item, 'location_id': location, 'quantity': 5,
+                                    'source_ref': 'count', 'idempotency_key': key + '-open'})
+        demand = adapter.submit_order(self.aid, self.bid, BINDINGS, self.order, key + '-order')['demands'][0]
+        reserved = self._invoke('reserve', {'item_id': item, 'quantity': quantity, 'order_ref': demand['external_key'],
+            'demand_line_id': demand['id'], 'location_id': location, 'idempotency_key': key})
+        return item, location, reserved
+
+    def test_track_lots_command_turns_on_lot_tracking_for_the_ui_lot_fields(self):
+        item, location = self._refs()
+        with self.assertRaises(ValidationError):
+            self._invoke('open_stock', {'item_id': item, 'location_id': location, 'quantity': 3, 'source_ref': 'count',
+                'lot_number': 'L1', 'expiry_date': '2027-01-31', 'idempotency_key': 'before-tracking'})
+        self.assertEqual(self._invoke('track_lots', {'item_id': item, 'idempotency_key': 'track-1'}),
+                         {"item_id": item, "lot_tracked": True})
+        opened = self._invoke('open_stock', {'item_id': item, 'location_id': location, 'quantity': 3, 'source_ref': 'count',
+            'lot_number': 'L1', 'expiry_date': '2027-01-31', 'idempotency_key': 'after-tracking'})
+        self.assertEqual((opened['lot_number'], opened['expiry_date']), ('L1', '2027-01-31'))
+        self.assertIsNotNone(opened['lot_id'])
+
+    def test_track_lots_replay_with_the_same_key_adds_no_second_tracking_row(self):
+        item, _ = self._refs()
+        first = self._invoke('track_lots', {'item_id': item, 'idempotency_key': 'track-replay'})
+        self.assertEqual(first, self._invoke('track_lots', {'item_id': item, 'idempotency_key': 'track-replay'}))
+        with d.raw_postgres_conn() as conn:
+            self.assertEqual(conn.execute('SELECT count(*) FROM logistics.stock_lot_tracking').fetchone()[0], 1)
+
+    def test_track_lots_a_second_time_with_a_new_key_does_not_duplicate_tracking(self):
+        item, _ = self._refs()
+        self._invoke('track_lots', {'item_id': item, 'idempotency_key': 'track-a'})
+        self.assertTrue(self._invoke('track_lots', {'item_id': item, 'idempotency_key': 'track-b'})['lot_tracked'])
+        with d.raw_postgres_conn() as conn:
+            self.assertEqual(conn.execute('SELECT count(*) FROM logistics.stock_lot_tracking').fetchone()[0], 1)
+
+    def test_track_lots_is_refused_once_the_item_has_untracked_stock(self):
+        item, location = self._refs()
+        self._invoke('open_stock', {'item_id': item, 'location_id': location, 'quantity': 1, 'source_ref': 'count',
+                                    'idempotency_key': 'plain-open'})
+        with self.assertRaises(Exception) as error:
+            self._invoke('track_lots', {'item_id': item, 'idempotency_key': 'too-late'})
+        self.assertTrue(type(error.exception).__module__.startswith('modules.logistics'))
+
+    def test_track_lots_requires_an_authoritative_mapped_item(self):
+        with d.raw_postgres_conn() as conn:
+            db.prepare_connection(conn, f'business:{self.bid}')
+            fake = core.bind_reference(conn, 'item', 'local:items:777', {'name': 'Unmapped'}, 'trusted-test-only')
+        with self.assertRaises(ValidationError):
+            self._invoke('track_lots', {'item_id': fake['id'], 'idempotency_key': 'unmapped-track'})
+
+    def test_release_reservation_command_frees_the_reserved_stock(self):
+        item, location, reserved = self._reservation(2)
+        before = adapter.workspace(self.aid, self.bid, BINDINGS)['stock'][0]
+        self.assertEqual((before['reserved'], before['available']), (2, 3))
+        result = self._invoke('release_reservation', {'reservation_id': reserved['reservation_id'], 'idempotency_key': 'rel'})
+        self.assertEqual((result['status'], result['released']), ('released', 2))
+        after = adapter.workspace(self.aid, self.bid, BINDINGS)['stock'][0]
+        self.assertEqual((after['reserved'], after['available']), (0, 5))
+
+    def test_release_reservation_replay_with_the_same_key_returns_the_saved_result(self):
+        _, _, reserved = self._reservation(2, 'rr')
+        payload = {'reservation_id': reserved['reservation_id'], 'idempotency_key': 'rel-replay'}
+        self.assertEqual(self._invoke('release_reservation', payload), self._invoke('release_reservation', payload))
+
+    def test_release_reservation_a_second_time_with_a_new_key_conflicts(self):
+        _, _, reserved = self._reservation(2, 'rc')
+        self._invoke('release_reservation', {'reservation_id': reserved['reservation_id'], 'idempotency_key': 'rel-1'})
+        with self.assertRaises(Conflict):
+            self._invoke('release_reservation', {'reservation_id': reserved['reservation_id'], 'idempotency_key': 'rel-2'})
+
+    def test_release_reservation_unknown_id_is_not_found(self):
+        with self.assertRaises(NotFound):
+            self._invoke('release_reservation', {'reservation_id': 99999, 'idempotency_key': 'rel-missing'})
+
+    def test_workspace_lists_a_released_reservation_with_released_status(self):
+        _, _, reserved = self._reservation(2, 'rw')
+        self._invoke('release_reservation', {'reservation_id': reserved['reservation_id'], 'idempotency_key': 'rel-ws'})
+        rows = adapter.workspace(self.aid, self.bid, BINDINGS)['fulfillment']['reservations']
+        self.assertEqual([r['status'] for r in rows if r['reservation_id'] == reserved['reservation_id']], ['released'])
+
+    def test_release_reservation_only_releases_the_unshipped_remainder(self):
+        item, location, reserved = self._reservation(2, 'rp')
+        with d.raw_postgres_conn() as conn:
+            db.prepare_connection(conn, f'business:{self.bid}')
+            from modules.logistics import stock as domain_stock
+            domain_stock.ship(conn, reserved['reservation_id'], 1, 'partial-ship')
+        result = self._invoke('release_reservation', {'reservation_id': reserved['reservation_id'], 'idempotency_key': 'rel-part'})
+        self.assertEqual(result['released'], 1)
+        stock_row = adapter.workspace(self.aid, self.bid, BINDINGS)['stock'][0]
+        self.assertEqual((stock_row['on_hand'], stock_row['reserved']), (4, 0))
+
     def test_failed_commands_release_host_session_lock(self):
         with self.assertRaises(ValidationError):
             adapter.invoke(self.aid, self.bid, BINDINGS, 'create_shipment',
@@ -400,3 +499,46 @@ class AdapterTests(unittest.TestCase):
             stored = conn.execute("SELECT bindings_json FROM nerd_installations WHERE nerd_id='logistics'").fetchone()
             self.assertEqual(json.loads(stored['bindings_json']), validate_bindings(self.spec, BINDINGS))
         self.assertEqual(lifecycle.approve(self.aid, self.bid, proposal['id'])['status'], 'enabled')
+
+
+class LotsAndReleaseCommandTests(unittest.TestCase):
+    """No database: the adapter exposes the two stock commands the UI needs."""
+    ui = (Path(__file__).parents[2] / 'frontend_app' / 'logistics.js').read_text()
+
+    def test_commands_are_registered_to_the_stock_functions(self):
+        from modules.logistics import stock
+        self.assertIs(adapter.OPERATIONS['track_lots'][1], stock.track_lots)
+        self.assertIs(adapter.OPERATIONS['release_reservation'][1], stock.release)
+
+    def test_track_lots_input_needs_a_positive_item_and_a_request_key(self):
+        from pydantic import ValidationError as ModelError
+        adapter.TrackLotsInput.model_validate({'item_id': 1, 'idempotency_key': 'k'})
+        for bad in ({'item_id': 0, 'idempotency_key': 'k'}, {'item_id': -3, 'idempotency_key': 'k'}, {'item_id': 1}):
+            with self.assertRaises(ModelError):
+                adapter.TrackLotsInput.model_validate(bad)
+
+    def test_release_input_needs_a_positive_reservation_and_a_request_key(self):
+        from pydantic import ValidationError as ModelError
+        adapter.ReleaseInput.model_validate({'reservation_id': 4, 'idempotency_key': 'k'})
+        for bad in ({'reservation_id': 0, 'idempotency_key': 'k'}, {'reservation_id': 'x', 'idempotency_key': 'k'}, {'reservation_id': 4}):
+            with self.assertRaises(ModelError):
+                adapter.ReleaseInput.model_validate(bad)
+
+    def test_the_domain_function_name_release_is_not_exposed_directly(self):
+        self.assertNotIn('release', adapter.OPERATIONS)
+        with self.assertRaises(ValidationError):
+            adapter.invoke(1, 1, BINDINGS, 'release', {'reservation_id': 1, 'idempotency_key': 'k'})
+
+    def test_invoke_rejects_a_non_object_payload_for_the_new_commands(self):
+        for operation in ('track_lots', 'release_reservation'):
+            with self.assertRaises(ValidationError):
+                adapter.invoke(1, 1, BINDINGS, operation, ['not', 'an', 'object'])
+
+    def test_stock_screen_offers_the_track_lots_command(self):
+        self.assertIn("commandForm('Track lots for an item'", self.ui)
+        self.assertIn("'track_lots')", self.ui)
+
+    def test_shipping_screen_offers_release_for_active_reservations_only(self):
+        self.assertIn("commandForm('Release reservation'", self.ui)
+        self.assertIn("reservations.filter(r => r.status === 'active'), r => '#' + identifier(r)", self.ui)
+        self.assertIn("'release_reservation')", self.ui)
