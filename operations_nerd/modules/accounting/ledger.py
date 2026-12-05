@@ -199,6 +199,16 @@ def void_document(conn, *, kind, document_id, entry_date, reason, actor_id, requ
         raise Conflict("Document is already void")
     if conn.execute("SELECT 1 FROM accounting.payments WHERE document_id=%s", (document_id,)).fetchone():
         raise Conflict("A paid document needs a refund or credit workflow; voiding is unavailable")
+    if kind == "bill" and row["posted_entry_id"] is not None:
+        # Voiding a bill takes its stock out of Inventory. If that stock was already sold or costed, Inventory would go negative.
+        inventory = conn.execute("SELECT id FROM accounting.accounts WHERE role='inventory' AND is_active ORDER BY id LIMIT 1").fetchone()
+        if inventory is not None:
+            bought = int(conn.execute("""SELECT COALESCE(sum(debit_minor-credit_minor),0) AS amount FROM accounting.journal_lines
+                WHERE entry_id=%s AND account_id=%s""", (row["posted_entry_id"], inventory["id"])).fetchone()["amount"])
+            on_hand = int(conn.execute("""SELECT COALESCE(sum(l.debit_minor-l.credit_minor),0) AS amount FROM accounting.journal_lines l
+                JOIN accounting.journal_entries e ON e.id=l.entry_id WHERE l.account_id=%s""", (inventory["id"],)).fetchone()["amount"])
+            if bought > 0 and on_hand - bought < 0:
+                raise Conflict("Voiding this bill would take Inventory below zero because its stock was already sold or costed")
     reversal = None
     if row["posted_entry_id"] is not None:
         reversal = reverse(conn, entry_id=row["posted_entry_id"], entry_date=entry_date, reason=reason,
