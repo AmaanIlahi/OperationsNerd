@@ -314,6 +314,7 @@ const LogisticsUI = (() => {
             if (!demand?.external_key) throw new Error('Refresh and choose a current customer demand.');
             return {...p, item_id: demand.item_id, order_ref: demand.external_key};
           }),
+        commandForm('Release reservation', {reservation_id: selectField('Active reservation', optionRows(reservations.filter(r => r.status === 'active'), r => '#' + identifier(r) + ' · ' + lookup(r.item_id) + ' · ' + orderLabel(r.order_ref) + ' · ' + (r.quantity - (r.quantity_shipped || 0)) + ' unshipped'))}, 'release_reservation'),
         commandForm('Create shipment', {shipment_number: text('Shipment number'), order_ref: selectField('Customer order', orderOptions)}, 'create_shipment'),
         commandForm('Add shipment line', {shipment_id: selectField('Draft shipment', optionRows(shipments.filter(s => s.status === 'draft'), s => s.shipment_number || '#' + identifier(s))),
           reservation_id: selectField('Stock reservation', optionRows(reservations.filter(r => r.status === 'active' && (r.available_to_plan ?? r.remaining_quantity ?? r.quantity) > 0), r => '#' + identifier(r) + ' · ' + lookup(r.item_id) + ' · ' + (r.available_to_plan ?? r.remaining_quantity ?? r.quantity) + ' available')), quantity: qty()}, 'add_shipment_line'),
@@ -346,6 +347,8 @@ const LogisticsUI = (() => {
       return el('div', null,
         commandForm('Record opening stock', {item_id: selectField('Item', refOptions('item')), location_id: selectField('Location', refOptions('location')),
           quantity: qty('Opening quantity'), source_ref: text('Count sheet reference'), lot_number: text('Lot number', '', true), expiry_date: field('Expiry date', 'date', null, '', true)}, 'open_stock'),
+        el('p', {class: 'muted', text: 'Turn on lot tracking for an item before recording stock with a lot number or expiry date. Lot tracking cannot be turned off.'}),
+        commandForm('Track lots for an item', {item_id: selectField('Item', refOptions('item'))}, 'track_lots'),
         table('Stock balances', cleanRows(data.stock || fulfillment.stock), [['Item', r => lookup(r.item_id)], ['Location', r => lookup(r.location_id)], ['On hand', r => r.on_hand], ['Reserved', r => r.reserved], ['Available', r => r.available]]));
     }
     async function importView() {
