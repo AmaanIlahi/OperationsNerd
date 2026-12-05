@@ -12,7 +12,7 @@ output (fixed dates May 2026, USD, integer minor units).
 |---|---|
 | **Logistics ↔ Accounting** | Separate workspaces on the same business database. They share **Records** (customer/supplier masters) only. |
 | **Purchases / receipts / shipments** | Update stock and operational tables only. **Do not** create bills, invoices, journals, or payments (`operations_nerd/umbrella/support.py`, Logistics guide). |
-| **Inventory costing / COGS** | **Not automatic.** Post COGS with an explicit manual journal (`operations_nerd/modules/accounting/adapter.py` workspace `limitations`). |
+| **Inventory costing / COGS** | **One command per invoice.** `post_invoice_cogs` posts Dr COGS / Cr Inventory for the invoice lines you name, at a given unit cost or the average posted-bill cost. Logistics still never posts to Accounting; stock quantities are not tracked in the ledger. A manual journal still works. |
 | **Payments** | Explicit owner commands; they record ledger entries only (no bank transfer). |
 | **Out of scope** | Tax, FX, refunds, live bank feeds, payroll posting into Accounting. |
 
@@ -100,3 +100,16 @@ output (fixed dates May 2026, USD, integer minor units).
 - Integration: `tests_integration/test_accounting_purchase_sale.py` (empty ledger until explicit commands; AST scan of Logistics sources; combined HTTP flow when Logistics can be enabled).
 - Umbrella workflow without Accounting: `tests_integration/test_umbrella_workflow.py` (`test_complete_purchase_delivery_shipping_and_isolation`).
 - Product copy: `documentation/demo_scripts.md` and `operations_nerd/umbrella/support.py` (Logistics guide string above).
+
+## Automatic cost of goods sold (`post_invoice_cogs`)
+
+After an invoice is posted, send `post_invoice_cogs` with the invoice `document_id` and the goods lines,
+for example `{"document_id": 7, "lines": [{"line_no": 1}]}`. Optional `unit_cost_minor` per line, and optional `entry_date`
+(defaults to the invoice date, never earlier).
+
+- With no `unit_cost_minor`, the cost is the average unit cost of all posted, non-void bills booked to Inventory
+  (here $50.50 / 10 = $5.05 a unit, so $50.50 for the 10 sold).
+- One COGS entry per invoice. A second call is a conflict.
+- Refused when the invoice is a draft, when no bill has been posted and no cost is given, or when the entry would take Inventory below zero.
+- Voiding an unpaid invoice also reverses its COGS entry.
+- Service lines are not costed unless named.

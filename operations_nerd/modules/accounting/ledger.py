@@ -171,6 +171,73 @@ def post_document(conn, *, kind, document_id, actor_id, request_key, party_snaps
     return document(conn, document_id)
 
 
+def _half_up_div(numerator, denominator):
+    return (2 * numerator + denominator) // (2 * denominator)
+
+
+def average_purchase_cost(conn, inventory_account_id):
+    """Average unit cost in minor units of every posted, non-void bill line booked to the inventory account."""
+    row = conn.execute("""SELECT COALESCE(sum(l.amount_minor),0) AS total, COALESCE(sum(l.quantity),0) AS units
+        FROM accounting.document_lines l JOIN accounting.documents d ON d.id=l.document_id
+        WHERE d.kind='bill' AND d.status NOT IN('draft','void') AND l.account_id=%s""", (inventory_account_id,)).fetchone()
+    if row["units"] == 0 or row["total"] == 0:
+        return None
+    return _half_up_div(int(row["total"]), int(row["units"]))
+
+
+def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request_key):
+    """Record cost of goods sold for the goods on a posted invoice: debit COGS, credit Inventory.
+
+    Each requested invoice line is costed at its own unit cost, or at the average purchase cost when none is given.
+    One COGS entry per invoice (the ledger enforces it). Nothing is costed silently: the caller names the lines."""
+    doc = one(conn, "SELECT * FROM accounting.documents WHERE id=%s AND kind='invoice' FOR UPDATE", (document_id,), "Invoice")
+    if doc["status"] not in ("posted", "paid"):
+        raise Conflict("Cost of goods sold needs a posted invoice")
+    when = day(entry_date) if entry_date else doc["issue_date"]
+    if when < doc["issue_date"]:
+        raise AccountingError("Cost of goods sold cannot predate the invoice")
+    if not isinstance(lines, list) or not lines:
+        raise AccountingError("Name the invoice lines that are goods")
+    numbers = [line["line_no"] for line in lines]
+    if len(set(numbers)) != len(numbers):
+        raise AccountingError("Each invoice line can be costed once")
+    if conn.execute("SELECT 1 FROM accounting.journal_entries WHERE source='manual' AND source_ref=%s",
+                    (f"cogs:{document_id}",)).fetchone():
+        raise Conflict("Cost of goods sold is already recorded for this invoice")
+    cogs = account_role(conn, "cost_of_goods")
+    inventory = account_role(conn, "inventory")
+    invoice_lines = {row["line_no"]: row for row in conn.execute(
+        "SELECT line_no,quantity FROM accounting.document_lines WHERE document_id=%s", (document_id,)).fetchall()}
+    average = None
+    total = 0
+    for line in lines:
+        if line["line_no"] not in invoice_lines:
+            raise AccountingError(f"Invoice has no line {line['line_no']}")
+        unit_cost = line.get("unit_cost_minor")
+        if unit_cost is None:
+            if average is None:
+                average = average_purchase_cost(conn, inventory["id"])
+            if average is None:
+                raise AccountingError("No posted bill for inventory yet, so there is no average cost; give unit_cost_minor")
+            unit_cost = average
+        total += invoice_lines[line["line_no"]]["quantity"] * amount(unit_cost, zero=True)
+    amount(total)
+    on_hand = conn.execute("""SELECT COALESCE(sum(l.debit_minor-l.credit_minor),0) AS balance FROM accounting.journal_lines l
+        JOIN accounting.journal_entries e ON e.id=l.entry_id WHERE l.account_id=%s""", (inventory["id"],)).fetchone()["balance"]
+    on_hand = int(on_hand)
+    if total > on_hand:
+        # Rounding an average cost to whole cents can overshoot by up to half a cent per unit when all stock is sold.
+        slack = sum(invoice_lines[line["line_no"]]["quantity"] for line in lines if line.get("unit_cost_minor") is None) // 2 + 1
+        if all(line.get("unit_cost_minor") is None for line in lines) and total - on_hand <= slack and on_hand > 0:
+            total = on_hand
+        else:
+            raise Conflict("Cost of goods sold would take Inventory below zero; record the purchase first")
+    return post(conn, actor_id=actor_id, request_key=request_key, entry_date=when,
+                memo=f"Cost of goods sold for invoice {doc['number']}", source="manual", source_ref=f"cogs:{document_id}",
+                lines=[{"account_id": cogs["id"], "fund_id": doc["fund_id"], "debit_minor": total},
+                       {"account_id": inventory["id"], "fund_id": doc["fund_id"], "credit_minor": total}])
+
+
 def pay_document(conn, *, kind, document_id, amount_minor, cash_account_id, payment_date, reference, actor_id, request_key):
     row = one(conn, "SELECT * FROM accounting.documents WHERE id=%s AND kind=%s FOR UPDATE", (document_id, kind), "Document")
     paid = conn.execute("SELECT COALESCE(sum(amount_minor),0) AS paid FROM accounting.payments WHERE document_id=%s", (document_id,)).fetchone()["paid"]
@@ -204,6 +271,11 @@ def void_document(conn, *, kind, document_id, entry_date, reason, actor_id, requ
         raise Conflict("Document is already void")
     if conn.execute("SELECT 1 FROM accounting.payments WHERE document_id=%s", (document_id,)).fetchone():
         raise Conflict("A paid document needs a refund or credit workflow; voiding is unavailable")
+    cogs_entry = conn.execute("SELECT id,entry_date FROM accounting.journal_entries WHERE source='manual' AND source_ref=%s",
+                              (f"cogs:{document_id}",)).fetchone() if kind == "invoice" else None
+    if cogs_entry and not conn.execute("SELECT 1 FROM accounting.journal_entries WHERE reverses_id=%s", (cogs_entry["id"],)).fetchone():
+        reverse(conn, entry_id=cogs_entry["id"], entry_date=max(day(entry_date), cogs_entry["entry_date"]), reason=f"Void invoice {row['number']}: {reason}",
+                actor_id=actor_id, request_key=request_key)
     if kind == "bill" and row["posted_entry_id"] is not None:
         # Voiding a bill takes its stock out of Inventory. If that stock was already sold or costed, Inventory would go negative.
         inventory = conn.execute("SELECT id FROM accounting.accounts WHERE role='inventory' AND is_active ORDER BY id LIMIT 1").fetchone()
