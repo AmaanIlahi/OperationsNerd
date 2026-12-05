@@ -103,6 +103,17 @@ class DocumentPost(Input):
     document_id: Positive
 
 
+class CogsLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    line_no: Positive
+    unit_cost_minor: Money | None = None
+
+
+class InvoiceCogs(DocumentPost):
+    lines: Annotated[list[CogsLine], Field(min_length=1, max_length=500)]
+    entry_date: date | None = None
+
+
 class Payment(DocumentPost):
     amount_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
     cash_account_id: Positive
@@ -297,7 +308,7 @@ def workspace(account_id, business_id, bindings):
                     "payment_mode": "recorded_only", "limitations": [
                         "Bills, journal postings and payments are explicit owner actions; no bank transfer is executed.",
                         "Restricted capacity is income and net equity credits less expenses and designated capital net debits; permanent releases are blocked.",
-                        "Tax, foreign exchange, payroll calculation, refunds and automatic inventory costing are not implemented."]}
+                        "Tax, foreign exchange, payroll calculation and refunds are not implemented. Cost of goods sold is recorded per invoice on request, at a given or average purchase cost; stock quantities are not tracked in the ledger."]}
 
 
 def _read_reports(account_id, business_id, bindings, fn, *args, **kwargs):
@@ -337,7 +348,7 @@ def report_budget_vs_actual(account_id, business_id, bindings, budget_id):
 
 MODELS = {"create_account": Account, "update_account": AccountUpdate, "create_fund": Fund, "update_fund": FundUpdate,
     "post_journal_entry": Journal, "reverse_entry": Reversal, "create_invoice": Document, "create_bill": Document,
-    "post_invoice": DocumentPost, "post_bill": DocumentPost, "record_invoice_payment": Payment, "record_bill_payment": Payment,
+    "post_invoice": DocumentPost, "post_invoice_cogs": InvoiceCogs, "post_bill": DocumentPost, "record_invoice_payment": Payment, "record_bill_payment": Payment,
     "void_invoice": Void, "void_bill": Void, "grant_receipt": Grant, "release_fund": Release,
     "map_cash_account": MapCash, "suspend_constraint": ConstraintAction, "reinstate_constraint": ConstraintAction,
     "set_auto_approve_policy": AutoApprove, "create_bank_link": BankLink, "import_bank_file": BankImport,
@@ -398,6 +409,8 @@ def invoke(account_id, business_id, bindings, operation, payload):
                                  (values["document_id"], kind), "Document")
                 party = _party(tx, business_id, clean["customer" if kind == "invoice" else "supplier"], doc["party_record_id"])
                 return ledger.post_document(tx, kind=kind, actor_id=account_id, request_key=key, party_snapshot=party, **values)
+            if operation == "post_invoice_cogs":
+                return ledger.post_invoice_cogs(tx, actor_id=account_id, request_key=key, **values)
             if operation in ("record_invoice_payment", "record_bill_payment"):
                 ref = values.get("reference") or key
                 return ledger.pay_document(tx, kind="invoice" if operation == "record_invoice_payment" else "bill",

@@ -50,7 +50,7 @@ class PurchaseSaleAccountingTests(acct.AccountingTests):
         guide = (OPS_ROOT / "umbrella" / "support.py").read_text(encoding="utf-8")
         self.assertIn("Purchases, receipts and shipments do not create or pay Accounting documents", guide)
         limits = self.finance()["limitations"]
-        self.assertIn("automatic inventory costing are not implemented", limits[2])
+        self.assertIn("stock quantities are not tracked in the ledger", limits[2])
 
     def test_logistics_purchase_receipt_dispatch_leaves_accounting_ledger_empty(self):
         """Requires LF migration bytes (see logistics migrate source-checksums)."""
