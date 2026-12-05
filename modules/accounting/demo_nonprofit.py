@@ -20,6 +20,7 @@ TODAY = "2026-06-30"
 
 CHART = [
     ("1000", "Operating bank account", "asset", None),
+    ("1010", "Forest project bank account", "asset", None),
     ("1100", "Accounts receivable", "asset", "accounts_receivable"),
     ("2100", "Accounts payable", "liability", "accounts_payable"),
     ("3000", "Unrestricted net assets", "equity", None),
@@ -53,15 +54,29 @@ def walkthrough(conn, say=print) -> dict:
                         grantor="Green Earth Foundation", start_date="2026-01-01", end_date="2028-12-31")
     say(f"   Added: {forest['code']} {forest['name']}, grantor {forest['grantor']}")
 
+    bank_id = a.account_by_code(conn, "1000")["account_id"]
+    forest_bank = a.account_by_code(conn, "1010")["account_id"]
+    if a.basics_enabled(conn):
+        os.environ.setdefault("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
+        if not a._auth.admin_usernames(conn):
+            a.register_admin_user(conn, "demo-admin", "demo-password-ok")
+        demo_actor = a._auth.admin_usernames(conn)[0]
+        a.map_cash_account(conn, "demo:map:bank", bank_id, default_fund["fund_id"], actor=demo_actor)
+        a.map_cash_account(conn, "demo:map:forest-bank", forest_bank, forest["fund_id"], actor=demo_actor)
+        a.post_journal_entry(conn, "demo:forest-seed", "2026-01-01", "Forest operating cash seed", [
+            {"account_code": "1010", "debit_cents": 100, "fund_id": forest["fund_id"]},
+            {"account_code": "3000", "credit_cents": 100, "fund_id": forest["fund_id"]},
+        ])
+
     say("\n3. Unrestricted operating grant 25,000.00")
     a.record_grant_receipt(conn, "demo:grant:unres", default_fund["fund_id"], "2026-01-15", 2_500_000,
-                           a.account_by_code(conn, "1000")["account_id"],
+                           bank_id,
                            a.account_by_code(conn, "4100")["account_id"],
                            "Annual unrestricted support", grantor="City council")
 
     say("\n4. Restricted forest grant 80,000.00")
     a.record_grant_receipt(conn, "demo:grant:forest", forest["fund_id"], "2026-02-01", 8_000_000,
-                           a.account_by_code(conn, "1000")["account_id"],
+                           forest_bank,
                            a.account_by_code(conn, "4110")["account_id"],
                            "West Ridge forest management grant", grantor="Green Earth Foundation")
 

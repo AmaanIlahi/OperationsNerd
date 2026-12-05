@@ -53,7 +53,7 @@ def entry(conn, identifier):
 
 
 def post(conn, *, actor_id, request_key, entry_date, memo, lines, source="manual", source_ref=None,
-         reverses_id=None, currency="USD"):
+         reverses_id=None, currency="USD", auto_reverse_on=None):
     if currency != "USD":
         raise AccountingError("This accounting version supports explicit USD only")
     if not isinstance(lines, list) or not 2 <= len(lines) <= 500:
@@ -71,10 +71,15 @@ def post(conn, *, actor_id, request_key, entry_date, memo, lines, source="manual
         funds[fund] = funds.get(fund, 0) + d - c
     if debit != credit or debit == 0 or debit > MAX_MINOR or any(funds.values()):
         raise AccountingError("Debits and credits must balance overall and within every fund")
+    from . import basics as _basics
+    if _basics.basics_enabled(conn):
+        _basics.check_before_post(conn, normalized, general)
+    rev_on = day(auto_reverse_on) if auto_reverse_on is not None else None
     identifier = conn.execute("""INSERT INTO accounting.journal_entries
-        (entry_date,memo,source,source_ref,currency,total_minor,reverses_id,actor_id,request_key)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-        (day(entry_date), memo, source, source_ref, currency, debit, reverses_id, actor_id, request_key)).fetchone()["id"]
+        (entry_date,memo,source,source_ref,currency,total_minor,reverses_id,actor_id,request_key,auto_reverse_on)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (day(entry_date), memo, source, source_ref, currency, debit, reverses_id, actor_id, request_key,
+         rev_on)).fetchone()["id"]
     for number, line in enumerate(normalized, 1):
         conn.execute("""INSERT INTO accounting.journal_lines(entry_id,line_no,account_id,fund_id,debit_minor,credit_minor)
             VALUES(%s,%s,%s,%s,%s,%s)""", (identifier, number, line["account_id"], line["fund_id"], line["debit_minor"], line["credit_minor"]))

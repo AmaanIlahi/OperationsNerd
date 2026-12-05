@@ -37,7 +37,7 @@ import threading
 from pathlib import Path as _FilePath
 from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -111,14 +111,42 @@ def _key(idempotency_key: str = Header(..., alias="Idempotency-Key", max_length=
     return idempotency_key
 
 
+def _check_body(body: dict, required: set[str], optional: set[str] | None = None) -> None:
+    if not isinstance(body, dict):
+        raise HTTPException(422, "body must be a JSON object")
+    missing = required - set(body)
+    if missing:
+        raise HTTPException(422, f"missing fields: {', '.join(sorted(missing))}")
+    extra = set(body) - required - (optional or set())
+    if extra:
+        raise HTTPException(422, f"unknown fields: {', '.join(sorted(extra))}")
+
+
+def _session_token(request: Request) -> str | None:
+    return request.cookies.get(accounting._auth.SESSION_COOKIE)
+
+
+def require_admin(request: Request, conn=Depends(get_conn)) -> str:
+    token = _session_token(request)
+    actor = accounting._auth.session_username(conn, token)
+    if actor is None:
+        raise HTTPException(401, "login required")
+    if not accounting._auth.is_admin_actor(conn, actor):
+        raise HTTPException(403, "accounting administrator required")
+    return actor
+
+
 def _call(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
     except accounting.NotFound as e:
         raise HTTPException(404, str(e))
     except (accounting.IdempotencyConflict, accounting.InvalidState, accounting.Unbalanced,
-            accounting.InsufficientFundBalance) as e:
+            accounting.InsufficientFundBalance, accounting.NegativeCash, accounting.UnmappedCash,
+            accounting.ApprovalRequired) as e:
         raise HTTPException(409, f"{type(e).__name__}: {e}")
+    except (accounting.AdminRequired, accounting.AuthRequired) as e:
+        raise HTTPException(403, f"{type(e).__name__}: {e}")
     except ValueError as e:
         raise HTTPException(422, str(e))
     except OverflowError:
@@ -550,6 +578,224 @@ def ar_aging(as_of: Optional[str] = Query(None, max_length=10), conn=Depends(get
 @router.get("/reports/ap-aging")
 def ap_aging(as_of: Optional[str] = Query(None, max_length=10), conn=Depends(get_conn)):
     return _call(accounting.ap_aging, conn, as_of=as_of)
+
+
+@router.post("/auth/register")
+def register_admin(body: dict, conn=Depends(get_conn)):
+    _check_body(body, {"username", "password"})
+    try:
+        return accounting.register_admin_user(conn, body["username"], body["password"])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/auth/login")
+def auth_login(body: dict, response: Response, conn=Depends(get_conn)):
+    _check_body(body, {"username", "password"})
+    try:
+        out = accounting.auth_login(conn, body["username"], body["password"])
+    except accounting._auth.AuthError as e:
+        raise HTTPException(401, str(e))
+    response.set_cookie(accounting._auth.SESSION_COOKIE, out["session_token"], httponly=True, samesite="lax",
+                        max_age=accounting._auth.SESSION_DAYS * 86400)
+    return {"username": out["username"]}
+
+
+@router.post("/auth/logout")
+def auth_logout(request: Request, response: Response, conn=Depends(get_conn)):
+    accounting.auth_logout(conn, _session_token(request) or "")
+    response.delete_cookie(accounting._auth.SESSION_COOKIE)
+    return {"logged_out": True}
+
+
+@router.get("/auth/me")
+def auth_me(request: Request, conn=Depends(get_conn)):
+    return _call(accounting.auth_me, conn, _session_token(request))
+
+
+@router.post("/cash-accounts/map")
+def map_cash_account(body: dict, key: str = Depends(_key), actor: str = Depends(require_admin), conn=Depends(get_conn)):
+    _check_body(body, {"account_id"}, {"fund_id", "is_cash"})
+    if body.get("actor") is not None:
+        raise HTTPException(422, "actor must come from the authenticated session, not the request body")
+    return _call(accounting.map_cash_account, conn, key, body["account_id"], body.get("fund_id"),
+                 actor=actor, is_cash=body.get("is_cash", True))
+
+
+@router.get("/constraints")
+def list_constraints(conn=Depends(get_conn)):
+    return _call(accounting.constraint_rules, conn)
+
+
+@router.get("/constraints/events")
+def list_constraint_events(rule_name: Optional[str] = Query(None, max_length=accounting.MAX_TEXT),
+                             conn=Depends(get_conn)):
+    return _call(accounting.constraint_events, conn, rule_name)
+
+
+@router.post("/constraints/suspend")
+def suspend_constraint(body: dict, key: str = Depends(_key), actor: str = Depends(require_admin), conn=Depends(get_conn)):
+    _check_body(body, {"rule_name", "reason"})
+    return _call(accounting.suspend_constraint, conn, key, body["rule_name"], actor, body["reason"])
+
+
+@router.post("/constraints/reinstate")
+def reinstate_constraint(body: dict, key: str = Depends(_key), actor: str = Depends(require_admin),
+                         conn=Depends(get_conn)):
+    _check_body(body, {"rule_name", "reason"})
+    return _call(accounting.reinstate_constraint, conn, key, body["rule_name"], actor, body["reason"])
+
+
+@router.get("/auto-approve-policy")
+def get_auto_approve_policy(conn=Depends(get_conn)):
+    return _call(accounting.auto_approve_policy, conn)
+
+
+@router.patch("/auto-approve-policy")
+def patch_auto_approve_policy(body: dict, key: str = Depends(_key), actor: str = Depends(require_admin), conn=Depends(get_conn)):
+    _check_body(body, {"bill_payment_threshold_cents", "invoice_payment_threshold_cents"})
+    return _call(accounting.set_auto_approve_policy, conn, key,
+                 bill_payment_threshold_cents=body["bill_payment_threshold_cents"],
+                 invoice_payment_threshold_cents=body["invoice_payment_threshold_cents"], actor=actor)
+
+
+@router.post("/bank-imports", status_code=201)
+def import_bank_csv(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"cash_account_id", "imported_on", "csv_text"}, {"filename", "bank_link_id"})
+    return _call(accounting.import_bank_csv, conn, key, body["cash_account_id"], body["imported_on"],
+                 body["csv_text"], filename=body.get("filename"), bank_link_id=body.get("bank_link_id"))
+
+
+@router.post("/bank-imports/file", status_code=201)
+def import_bank_file(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"cash_account_id", "imported_on", "file_text"}, {"format", "filename", "bank_link_id"})
+    fmt = body.get("format", "csv")
+    return _call(accounting.import_bank_file, conn, key, body["cash_account_id"], body["imported_on"],
+                 body["file_text"], format=fmt, filename=body.get("filename"),
+                 bank_link_id=body.get("bank_link_id"))
+
+
+@router.post("/bank-links", status_code=201)
+def create_bank_link(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"display_name", "link_kind", "ledger_account_id"}, {"fund_id"})
+    return _call(accounting.create_bank_link, conn, key, body["display_name"], body["link_kind"],
+                 body["ledger_account_id"], fund_id=body.get("fund_id"))
+
+
+@router.get("/bank-links")
+def list_bank_links(conn=Depends(get_conn)):
+    return _call(accounting.bank_links, conn)
+
+
+@router.get("/bank-imports")
+def list_bank_imports(cash_account_id: Optional[int] = None, conn=Depends(get_conn)):
+    return _call(accounting.bank_imports, conn, cash_account_id)
+
+
+@router.post("/bank-imports/lines/{line_id}/post", status_code=201)
+def post_bank_import_line(line_id: int, body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"offset_account_id"}, {"fund_id", "memo"})
+    return _call(accounting.post_bank_import_line, conn, key, line_id, body["offset_account_id"],
+                 fund_id=body.get("fund_id"), memo=body.get("memo"))
+
+
+@router.post("/reconciliations", status_code=201)
+def start_reconciliation(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"cash_account_id", "statement_end_date", "statement_ending_balance_cents"})
+    return _call(accounting.start_bank_reconciliation, conn, key, body["cash_account_id"],
+                 body["statement_end_date"], body["statement_ending_balance_cents"])
+
+
+@router.post("/reconciliations/{reconciliation_id}/complete")
+def complete_reconciliation(reconciliation_id: int, body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, set(), {"adjustment_equity_account_id", "fund_id"})
+    return _call(accounting.complete_bank_reconciliation, conn, key, reconciliation_id,
+                 adjustment_equity_account_id=body.get("adjustment_equity_account_id"),
+                 fund_id=body.get("fund_id"))
+
+
+@router.get("/reconciliations")
+def list_reconciliations(cash_account_id: Optional[int] = None, conn=Depends(get_conn)):
+    return _call(accounting.bank_reconciliations, conn, cash_account_id)
+
+
+@router.post("/budgets", status_code=201)
+def create_budget(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"name", "start_date", "end_date", "lines"})
+    return _call(accounting.create_budget, conn, key, body["name"], body["start_date"], body["end_date"],
+                 body["lines"])
+
+
+@router.get("/budgets/{budget_id}")
+def get_budget(budget_id: int, conn=Depends(get_conn)):
+    return _call(accounting.budget, conn, budget_id)
+
+
+@router.get("/budgets/{budget_id}/vs-actual")
+def budget_vs_actual(budget_id: int, conn=Depends(get_conn)):
+    return _call(accounting.budget_vs_actual, conn, budget_id)
+
+
+@router.post("/fixed-assets", status_code=201)
+def add_fixed_asset(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"name", "asset_account_id", "accumulated_depreciation_account_id",
+                       "depreciation_expense_account_id", "cost_cents", "in_service_date"}, {"fund_id"})
+    return _call(accounting.add_fixed_asset, conn, key, body["name"], body["asset_account_id"],
+                 body["accumulated_depreciation_account_id"], body["depreciation_expense_account_id"],
+                 body["cost_cents"], body["in_service_date"], fund_id=body.get("fund_id"))
+
+
+@router.post("/fixed-assets/{asset_id}/depreciation", status_code=201)
+def record_depreciation(asset_id: int, body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"entry_date", "amount_cents"})
+    return _call(accounting.record_depreciation, conn, key, asset_id, body["entry_date"], body["amount_cents"])
+
+
+@router.post("/journal/auto-reverse", status_code=201)
+def post_auto_reverse(body: dict, key: str = Depends(_key), conn=Depends(get_conn)):
+    _check_body(body, {"entry_date", "memo", "lines", "auto_reverse_on"}, {"source", "source_ref"})
+    return _call(accounting.post_journal_entry_with_auto_reverse, conn, key, body["entry_date"], body["memo"],
+                 _lines(body["lines"]), body["auto_reverse_on"], source=body.get("source", "manual"),
+                 source_ref=body.get("source_ref"))
+
+
+@router.post("/journal/process-auto-reversals")
+def process_auto_reversals(body: Optional[dict] = None, key: str = Depends(_key), conn=Depends(get_conn)):
+    as_of = (body or {}).get("as_of")
+    return _call(accounting.process_auto_reversals, conn, key, as_of=as_of)
+
+
+@router.get("/reports/cash-flow")
+def cash_flow(from_date: str = Query(..., max_length=10), to_date: str = Query(..., max_length=10),
+              conn=Depends(get_conn)):
+    return _call(accounting.cash_flow_statement, conn, from_date, to_date)
+
+
+@router.get("/reports/expenses")
+def expenses(from_date: str = Query(..., max_length=10), to_date: str = Query(..., max_length=10),
+             fund_id: Optional[int] = None, conn=Depends(get_conn)):
+    return _call(accounting.expense_report, conn, from_date, to_date, fund_id=fund_id)
+
+
+@router.get("/reports/tax-summary")
+def tax_summary(from_date: str = Query(..., max_length=10), to_date: str = Query(..., max_length=10),
+                conn=Depends(get_conn)):
+    return _call(accounting.tax_summary, conn, from_date, to_date)
+
+
+@router.get("/reports/payment-reminders")
+def payment_reminders(as_of: Optional[str] = Query(None, max_length=10), conn=Depends(get_conn)):
+    return _call(accounting.payment_reminders, conn, as_of=as_of)
+
+
+@router.get("/reports/subledger/ar")
+def subledger_ar(as_of: Optional[str] = Query(None, max_length=10), conn=Depends(get_conn)):
+    return _call(accounting.subledger_ar, conn, as_of=as_of)
+
+
+@router.get("/reports/subledger/ap")
+def subledger_ap(as_of: Optional[str] = Query(None, max_length=10), conn=Depends(get_conn)):
+    return _call(accounting.subledger_ap, conn, as_of=as_of)
 
 
 @router.get("/schema")

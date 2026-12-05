@@ -20,6 +20,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import accounting as a
 
 TMP = tempfile.TemporaryDirectory(prefix="accounting_ledger_", ignore_cleanup_errors=True)
+_CASH_SEEDED: set[str] = set()
+
+
+def _db_key(conn) -> str:
+    row = conn.execute("PRAGMA database_list").fetchone()
+    path = row["file"] if row else ""
+    return path if path else f":memory:{id(conn)}"
 TABLES = ("acct_commands", "acct_accounts", "acct_journal_entries", "acct_journal_lines", "acct_customers",
           "acct_suppliers", "acct_invoices", "acct_invoice_lines", "acct_invoice_payments", "acct_bills",
           "acct_bill_lines", "acct_bill_payments")
@@ -53,6 +60,49 @@ def chart(conn) -> dict:
     for code, label, kind, role in CHART:
         out[code] = a.add_account(conn, f"chart:{code}", code, label, kind, role=role)["account_id"]
     return out
+
+
+def _test_admin(conn, monkeypatch=None) -> str:
+    import os
+    if monkeypatch:
+        monkeypatch.setenv("ACCOUNTING_ALLOW_ADMIN_SETUP", "1")
+    else:
+        os.environ["ACCOUNTING_ALLOW_ADMIN_SETUP"] = "1"
+    if "test-admin" not in a._auth.admin_usernames(conn):
+        try:
+            a.register_admin_user(conn, "test-admin", "secret-password")
+        except (ValueError, sqlite3.IntegrityError):
+            pass
+    return "test-admin"
+
+
+def seed_unrestricted_cash(conn, amount_cents: int = 1_000_000_000, key: str = "seed:cash") -> None:
+    """Opening cash in the default fund so payments respect non-negative cash (migration 0005)."""
+    if not a.basics_enabled(conn):
+        return
+    actor = _test_admin(conn)
+    gen = a.default_fund_id(conn)
+    for code in ("1000", "1010"):
+        try:
+            cash_id = a.account_by_code(conn, code)["account_id"]
+        except a.NotFound:
+            continue
+        a.map_cash_account(conn, f"{key}:map:{code}", cash_id, gen, actor=actor)
+    a.post_journal_entry(conn, key, "2020-01-01", "Opening cash for tests", [
+        {"account_code": "1000", "debit_cents": amount_cents, "fund_id": gen},
+        {"account_code": "3000", "credit_cents": amount_cents, "fund_id": gen},
+    ])
+    if conn.execute("SELECT 1 FROM acct_accounts WHERE code = '1010'").fetchone():
+        a.post_journal_entry(conn, f"{key}:petty", "2020-01-01", "Petty cash for tests", [
+            {"account_code": "1010", "debit_cents": amount_cents, "fund_id": gen},
+            {"account_code": "3000", "credit_cents": amount_cents, "fund_id": gen},
+        ])
+    _CASH_SEEDED.add(_db_key(conn))
+
+
+def ensure_test_cash(conn, amount_cents: int = 1_000_000_000) -> None:
+    if _db_key(conn) not in _CASH_SEEDED:
+        seed_unrestricted_cash(conn, amount_cents=amount_cents, key=f"seed:{_db_key(conn)}")
 
 
 def dump(conn) -> list:
@@ -256,6 +306,7 @@ def test_the_payroll_hook_posts_a_payroll_entry_and_nothing_calls_it():
     """post_payroll_entry is the documented, unwired hook for the HR module: it works, and no other code
     path in either module reaches it."""
     conn, _ = with_chart("payroll")
+    seed_unrestricted_cash(conn, key="payroll:seed")
     a.add_account(conn, "wages", "5100", "Wages", "expense")
     a.add_account(conn, "paye", "2200", "PAYE payable", "liability")
     a.add_account(conn, "net", "2210", "Net wages payable", "liability")
@@ -315,23 +366,26 @@ def test_a_balance_is_read_as_of_a_date():
 
 def test_a_reversal_mirrors_the_entry_and_leaves_every_account_where_it_was():
     conn, _ = with_chart("reverse")
+    seed_unrestricted_cash(conn, 20_000, key="reverse:seed")
     original = entry(conn, "wrong", ("5000", "debit", 7_500), ("1000", "credit", 7_500), date="2026-03-01",
                      memo="Rent paid twice")
     before = {code: a.account_by_code(conn, code)["balance_cents"] for code, _, _, _ in CHART}
+    before["1000"] -= 7_500
     reversal = a.reverse_journal_entry(conn, original["entry_id"], "fix")
     assert reversal["reverses_id"] == original["entry_id"] and reversal["entry_date"] == "2026-03-01"
     assert reversal["memo"] == f"Reversal of entry {original['entry_id']}: Rent paid twice"
     assert [(line["account_code"], line["debit_cents"], line["credit_cents"]) for line in reversal["lines"]] == [
         ("5000", 0, 7_500), ("1000", 7_500, 0)]
     after = {code: a.account_by_code(conn, code)["balance_cents"] for code, _, _, _ in CHART}
-    assert after == {code: 0 for code in before}
+    assert after["5000"] == 0 and after["1000"] == 20_000
     assert a.journal_entry(conn, original["entry_id"])["reversed_by_id"] == reversal["entry_id"]
     # Both entries stay on the file: nothing is edited away.
-    assert len(a.journal_entries(conn)) == 2
+    assert len(a.journal_entries(conn)) == 4
 
 
 def test_an_entry_is_reversed_only_once_and_a_reversal_can_be_reversed():
     conn, _ = with_chart("reverse_once")
+    seed_unrestricted_cash(conn, 1_000, key="reverse_once:seed")
     original = entry(conn, "e1", ("5000", "debit", 100), ("1000", "credit", 100))
     first = a.reverse_journal_entry(conn, original["entry_id"], "r1")
     rejected(lambda: a.reverse_journal_entry(conn, original["entry_id"], "r2"),

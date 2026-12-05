@@ -17,7 +17,16 @@ class FutureFundCapacityTests(unittest.TestCase):
         self.bank=a.add_account(self.c,'bank','1000','Cash','asset')['account_id']
         self.rev=a.add_account(self.c,'rev','4000','Grants','income')['account_id']
         self.exp=a.add_account(self.c,'exp','5000','Costs','expense')['account_id']
+        self.cap=a.add_account(self.c,'cap','3000','Capital','equity')['account_id']
         self.f=a.add_fund(self.c,'fund','F','Restricted','temporarily_restricted')['fund_id']
+        import os
+        os.environ["ACCOUNTING_ALLOW_ADMIN_SETUP"]="1"
+        a.register_admin_user(self.c,"admin","secret-password-12")
+        a.map_cash_account(self.c,'map-bank',self.bank,self.f,actor="admin")
+        gen=a.default_fund_id(self.c)
+        a.post_journal_entry(self.c,'open','2020-01-01','Open',[
+            {'account_id':self.bank,'debit_cents':10_000_000,'fund_id':gen},
+            {'account_id':self.cap,'credit_cents':10_000_000,'fund_id':gen}])
         self.grant(100,'2026-01-01','grant')
     def grant(self,n,d,k,f=None):
         return a.record_grant_receipt(self.c,k,f or self.f,d,n,self.bank,self.rev,k)
@@ -69,7 +78,13 @@ class FutureFundCapacityTests(unittest.TestCase):
         with self.assertRaises(a.InsufficientFundBalance):self.spend(30,'2026-01-05','bad')
     def test_other_fund_valid_spend_unaffected(self):
         other=a.add_fund(self.c,'other','O','Other','temporarily_restricted')['fund_id']
-        self.grant(1000,'2026-01-01','big',other);self.seed_later();self.spend(900,'2026-01-05','ok',other)
+        other_bank=a.add_account(self.c,'obank','1010','Other cash','asset')['account_id']
+        a.map_cash_account(self.c,'map-other',other_bank,other,actor="admin")
+        a.record_grant_receipt(self.c,'big',other,'2026-01-01',1000,other_bank,self.rev,'big')
+        self.seed_later()
+        a.post_journal_entry(self.c,'ok','2026-01-05','ok',[
+            {'account_id':self.exp,'debit_cents':900,'fund_id':other},
+            {'account_id':other_bank,'credit_cents':900,'fund_id':other}])
         self.assertEqual(a.fund(self.c,self.f,'2026-01-10')['available_cents'],20)
     def test_same_day_exact_capacity_allowed(self):
         self.seed_later();self.spend(20,'2026-01-10','same')
@@ -93,11 +108,15 @@ class FutureFundCapacityTests(unittest.TestCase):
                 {'account_id':self.bank,'credit_cents':30,'fund_id':self.f}])
     def test_multiple_funds_entry_rolls_back_atomically(self):
         other=a.add_fund(self.c,'other','O','Other','temporarily_restricted')['fund_id']
-        self.grant(1000,'2026-01-01','big',other);self.seed_later();before=self.counts()
+        other_bank=a.add_account(self.c,'obank','1010','Other cash','asset')['account_id']
+        a.map_cash_account(self.c,'map-other',other_bank,other,actor="admin")
+        a.record_grant_receipt(self.c,'big',other,'2026-01-01',1000,other_bank,self.rev,'big')
+        self.seed_later();before=self.counts()
         lines=[]
-        for fid in [other,self.f]:
-            lines.extend([{'account_id':self.exp,'debit_cents':30,'fund_id':fid},
-                          {'account_id':self.bank,'credit_cents':30,'fund_id':fid}])
+        lines=[{'account_id':self.exp,'debit_cents':30,'fund_id':self.f},
+               {'account_id':self.bank,'credit_cents':30,'fund_id':self.f},
+               {'account_id':self.exp,'debit_cents':30,'fund_id':other},
+               {'account_id':other_bank,'credit_cents':30,'fund_id':other}]
         try:a.post_journal_entry(self.c,'both','2026-01-05','Both',lines)
         except a.InsufficientFundBalance:pass
         self.assertEqual(self.counts(),before)

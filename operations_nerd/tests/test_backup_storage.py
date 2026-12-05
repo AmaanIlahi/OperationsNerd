@@ -25,7 +25,8 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(result['bucket'],'private-test')
             copy=storage.download_archive(archive.name,Path(folder)/'download')
             self.assertEqual(copy.read_bytes(),archive.read_bytes())
-            self.assertEqual(copy.stat().st_mode&0o777,0o600)
+            from umbrella.file_privacy import assert_owner_only_private_file
+            assert_owner_only_private_file(copy)
             client.objects['archives/'+archive.name]=b'corrupted'
             with self.assertRaisesRegex(RuntimeError,'checksum'):
                 storage.download_archive(archive.name,Path(folder)/'corrupted')

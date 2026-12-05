@@ -5,9 +5,11 @@ from pathlib import Path
 from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
+from . import admin
 from .errors import AccountingError, Forbidden
 
 SCHEMA = Path(__file__).with_name("schema.sql")
+MIGRATIONS = Path(__file__).with_name("migrations")
 
 CHART = [
     ("1000", "Cash and bank", "asset", "cash", False),
@@ -26,6 +28,22 @@ CHART = [
 ]
 
 
+def _apply_forward(conn) -> list[str]:
+    applied = []
+    history = {row["version"] for row in conn.execute("SELECT version FROM accounting.schema_migrations").fetchall()}
+    for path in sorted(MIGRATIONS.glob("*.sql")):
+        if path.name in history:
+            continue
+        body = path.read_text(encoding="utf-8")
+        with conn.transaction():
+            conn.execute("SELECT pg_advisory_xact_lock(1768842370,0)")
+            conn.execute(body)
+            conn.execute("INSERT INTO accounting.schema_migrations(version,checksum) VALUES(%s,%s)",
+                         (path.name, hashlib.sha256(body.encode()).hexdigest()))
+        applied.append(path.name)
+    return applied
+
+
 def initialize_database(conn, business_key):
     if not conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
         raise AccountingError("Accounting migration needs an idle autocommit connection")
@@ -34,6 +52,7 @@ def initialize_database(conn, business_key):
     conn.row_factory = dict_row
     content = SCHEMA.read_text()
     checksum = hashlib.sha256(content.encode()).hexdigest()
+    applied: list[str] = []
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(1768842370,0)")
         conn.execute("CREATE SCHEMA IF NOT EXISTS accounting")
@@ -46,11 +65,15 @@ def initialize_database(conn, business_key):
             identity = conn.execute("SELECT business_key FROM accounting.settings WHERE singleton").fetchone()
             if identity is None or identity["business_key"] != business_key:
                 raise Forbidden("Accounting database identity does not match this business")
-            return []
-        conn.execute(content)
-        conn.execute("INSERT INTO accounting.settings(singleton,business_key,currency) VALUES(true,%s,'USD')", (business_key,))
-        conn.execute("INSERT INTO accounting.funds(code,name,restriction_type,is_default) VALUES('GEN','General','unrestricted',true)")
-        for values in CHART:
-            conn.execute("INSERT INTO accounting.accounts(code,name,account_type,role,is_capital) VALUES(%s,%s,%s,%s,%s)", values)
-        conn.execute("INSERT INTO accounting.schema_migrations(version,checksum) VALUES('001_accounting',%s)", (checksum,))
-    return ["001_accounting"]
+        else:
+            conn.execute(content)
+            conn.execute("INSERT INTO accounting.settings(singleton,business_key,currency) VALUES(true,%s,'USD')", (business_key,))
+            conn.execute("INSERT INTO accounting.funds(code,name,restriction_type,is_default) VALUES('GEN','General','unrestricted',true)")
+            for values in CHART:
+                conn.execute("INSERT INTO accounting.accounts(code,name,account_type,role,is_capital) VALUES(%s,%s,%s,%s,%s)", values)
+            conn.execute("INSERT INTO accounting.schema_migrations(version,checksum) VALUES('001_accounting',%s)", (checksum,))
+            applied.append("001_accounting")
+    applied.extend(_apply_forward(conn))
+    if applied:
+        admin.bootstrap_admin_accounts(conn)
+    return applied

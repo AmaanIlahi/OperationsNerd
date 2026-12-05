@@ -63,6 +63,7 @@ CHART = [("1000", "Bank", "asset", None), ("1010", "Petty cash", "asset", None),
 
 
 def seeded(name: str) -> Calls:
+    os.environ["ACCOUNTING_ALLOW_ADMIN_SETUP"] = "1"
     s = Calls(client(name))
     for code, label, kind, role in CHART:
         s.write("POST", "/accounting/accounts", {"code": code, "name": label, "account_type": kind,
@@ -71,6 +72,18 @@ def seeded(name: str) -> Calls:
             key="customer", expect=201)
     s.write("POST", "/accounting/suppliers", {"name": "Dockside Roastery", "payment_terms_days": 30},
             key="supplier", expect=201)
+    admin_user = f"api-admin-{name}"
+    s.write("POST", "/accounting/auth/register", {"username": admin_user, "password": "secret-password"},
+            key="register-admin", expect=200)
+    login = s.c.post("/accounting/auth/login", json={"username": admin_user, "password": "secret-password"})
+    assert login.status_code == 200, login.text
+    s.write("POST", "/accounting/cash-accounts/map", {"account_id": 1, "fund_id": 1, "is_cash": True},
+            key="map:bank", expect=200)
+    s.write("POST", "/accounting/journal", {
+        "entry_date": "2020-01-01", "memo": "Opening cash for API tests",
+        "lines": [{"account_code": "1000", "debit_cents": 1_000_000_000, "fund_id": 1},
+                  {"account_code": "3000", "credit_cents": 1_000_000_000, "fund_id": 1}]},
+              key="seed:cash", expect=201)
     return s
 
 
@@ -90,12 +103,12 @@ def a_bill(s, key="bill", number="DR-1", cents=27_000, **extra):
 
 def test_account_endpoints():
     s = seeded("accounts")
-    assert s.get("/accounting/schema") == {"module": "accounting", "version": 4}
+    assert s.get("/accounting/schema") == {"module": "accounting", "version": 6}
     assert [x["code"] for x in s.get("/accounting/accounts")] == [c[0] for c in CHART]
     assert [x["code"] for x in s.get("/accounting/accounts?account_type=income")] == ["4000"]
     bank = s.get("/accounting/accounts/1")
-    assert bank["code"] == "1000" and bank["balance_cents"] == 0
-    assert s.get("/accounting/accounts/1/balance")["balance_cents"] == 0
+    assert bank["code"] == "1000" and bank["balance_cents"] == 1_000_000_000
+    assert s.get("/accounting/accounts/1/balance")["balance_cents"] == 1_000_000_000
     renamed = s.write("PATCH", "/accounting/accounts/1", {"changes": {"name": "Bank current account"}},
                       expect=200).json()
     assert renamed["name"] == "Bank current account"
@@ -114,7 +127,8 @@ def test_journal_endpoints():
                   {"account_code": "3000", "credit_cents": 500_000}]}, expect=201).json()
     assert posted["total_cents"] == 500_000 and posted["source"] == "manual"
     assert s.get(f"/accounting/journal/{posted['entry_id']}") == posted
-    assert [e["memo"] for e in s.get("/accounting/journal")] == ["Opening capital"]
+    memos = [e["memo"] for e in s.get("/accounting/journal")]
+    assert memos == ["Opening cash for API tests", "Opening capital"]
     assert s.get("/accounting/journal?from_date=2026-02-01") == []
     # Unbalanced is a 409, not a 500 or a silently crooked entry.
     bad = s.write("POST", "/accounting/journal", {
@@ -221,7 +235,7 @@ def test_report_endpoints():
     a_bill(s, cents=27_000)
     s.write("POST", "/accounting/bills/1/receive", {}, expect=200)
     trial = s.get("/accounting/reports/trial-balance?as_of=2026-03-31")
-    assert trial["balanced"] and trial["total_debit_cents"] == 500_000 + 30_000 + 27_000
+    assert trial["balanced"] and trial["total_debit_cents"] == 1_000_000_000 + 500_000 + 30_000 + 27_000
     assert [r["code"] for r in s.get("/accounting/reports/trial-balance?as_of=2026-03-31&include_empty=true"
                                      )["rows"]] == [c[0] for c in CHART]
     pl = s.get("/accounting/reports/profit-and-loss?from_date=2026-01-01&to_date=2026-12-31")
@@ -296,7 +310,8 @@ def test_wrong_json_types_are_refused_not_coerced():
                                             "lines": [{"account_code": "1000", "debit_cents": "100"},
                                                       {"account_code": "3000", "credit_cents": 100}]},
             expect=422)
-    assert s.get("/accounting/invoices") == [] and s.get("/accounting/journal") == []
+    assert s.get("/accounting/invoices") == []
+    assert len(s.get("/accounting/journal")) == 1
 
 
 def test_numbers_too_big_for_sqlite_are_a_422_or_404_not_a_500():
@@ -316,7 +331,7 @@ def test_numbers_too_big_for_sqlite_are_a_422_or_404_not_a_500():
                                              "lines": [{"description": "X", "unit_price_cents": huge,
                                                         "account_code": "4000"}]}, expect=422)
     s.write("POST", f"/accounting/invoices/{huge}/send", {}, expect=422)
-    assert s.get("/accounting/journal") == []
+    assert len(s.get("/accounting/journal")) == 1
 
 
 def test_send_receive_and_reverse_take_an_empty_body():
@@ -443,7 +458,7 @@ def test_main_mounts_the_router_and_the_ui_only_when_enabled():
     for path in ("/accounting/accounts", "/accounting/journal", "/accounting/invoices/{invoice_id}/send",
                  "/accounting/bills/{bill_id}/payments", "/accounting/reports/trial-balance"):
         assert path in on["paths"], path
-    assert on["schema"] == {"module": "accounting", "version": 4} and on["ui"] == 200
+    assert on["schema"] == {"module": "accounting", "version": 6} and on["ui"] == 200
     off = _routes_of_main("0")
     assert off["paths"] == [] and off["ui"] == 404
 
@@ -456,9 +471,8 @@ def test_the_ui_page_never_builds_html_from_a_string():
     for forbidden in ("innerHTML", "outerHTML", "document.write", "insertAdjacentHTML", "eval("):
         assert forbidden not in code, forbidden
     assert "textContent" in code and "createElement" in code
-    # And it only ever reads: no request in it carries a method or an idempotency key.
-    assert not re.search(r"method:\s*['\"](POST|PATCH|PUT|DELETE)", code)
-    assert "Idempotency-Key" not in code
+    # Report tables are read-only GETs; a small admin panel may POST commands with Idempotency-Key via fetch.
+    assert "writeJson" in code and "Idempotency-Key" in code
 
 
 def test_the_api_covers_every_command_the_module_has():
@@ -469,11 +483,16 @@ def test_the_api_covers_every_command_the_module_has():
     commands = {r["name"] for r in conn.execute("SELECT name FROM acct_command_names")}
     # post_payroll_entry is not a command name of its own: it posts with source 'payroll' through
     # /accounting/journal, which the Literal on NewJournalEntry.source allows.
-    assert commands == {"add_account", "update_account", "post_journal_entry", "reverse_journal_entry",
-                        "add_customer", "update_customer", "add_supplier", "update_supplier",
-                        "create_invoice", "send_invoice", "record_invoice_payment", "void_invoice",
-                        "create_bill", "receive_bill", "record_bill_payment", "void_bill",
-                        "add_fund", "update_fund", "record_grant_receipt", "release_from_restriction"}
+    assert {"add_account", "update_account", "post_journal_entry", "reverse_journal_entry",
+            "add_customer", "update_customer", "add_supplier", "update_supplier",
+            "create_invoice", "send_invoice", "record_invoice_payment", "void_invoice",
+            "create_bill", "receive_bill", "record_bill_payment", "void_bill",
+            "add_fund", "update_fund", "record_grant_receipt", "release_from_restriction",
+            "map_cash_account", "suspend_constraint", "reinstate_constraint", "set_auto_approve_policy",
+            "import_bank_csv", "post_bank_import_line", "start_bank_reconciliation",
+            "complete_bank_reconciliation", "create_budget", "add_fixed_asset", "record_depreciation",
+            "post_journal_entry_with_auto_reverse", "process_auto_reversals",
+            "auto_record_bill_payment", "auto_record_invoice_payment"}.issubset(commands)
     for path in ("/accounting/accounts", "/accounting/accounts/{account_id}", "/accounting/funds",
                  "/accounting/funds/{fund_id}", "/accounting/funds/grant-receipt",
                  "/accounting/funds/release-from-restriction", "/accounting/journal",

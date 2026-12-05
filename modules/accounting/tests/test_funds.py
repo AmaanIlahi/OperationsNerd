@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_ledger import chart, rejected, with_chart
+from test_ledger import chart, rejected, with_chart, ensure_test_cash
 import accounting as a
 
 TMP = tempfile.TemporaryDirectory(prefix="accounting_funds_", ignore_cleanup_errors=True)
@@ -24,6 +24,14 @@ AS_OF = "2026-12-31"
 def fresh(name):
     path = os.path.join(TMP.name, name + ".db")
     return a.connect(path), path
+
+
+def map_bank_to_fund(conn, fund_id):
+    from test_ledger import _test_admin
+    _test_admin(conn)
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    actor = a._auth.admin_usernames(conn)[0]
+    a.map_cash_account(conn, f"map:{fund_id}", bank, fund_id, actor=actor)
 
 
 def equity_pair(conn):
@@ -49,6 +57,7 @@ def test_default_fund_exists_and_journal_lines_tagged():
 
 def test_per_fund_balance_enforced_in_python_and_database():
     conn, _ = with_chart("per_fund_bal")
+    ensure_test_cash(conn)
     gen = a.default_fund_id(conn)
     forest = a.add_fund(conn, "f", "FRST", "Forest", "temporarily_restricted")["fund_id"]
     rejected(lambda: a.post_journal_entry(conn, "bad", "2026-01-02", "Unbalanced in fund", [
@@ -70,6 +79,7 @@ def test_grant_receipt_release_and_overspend_block():
     unres, restricted, clearing, grant_rev, expense = equity_pair(conn)
     forest = a.add_fund(conn, "ff", "FRST", "Forest", "temporarily_restricted")["fund_id"]
     bank = a.account_by_code(conn, "1000")["account_id"]
+    map_bank_to_fund(conn, forest)
     a.record_grant_receipt(conn, "g1", forest, "2026-02-01", 500_000, bank, grant_rev, "Forest grant")
     fb = a.fund(conn, forest, as_of=AS_OF)
     assert fb["available_cents"] == 500_000
@@ -94,6 +104,7 @@ def test_bill_posts_to_restricted_fund():
     _, _, _, grant_rev, expense = equity_pair(conn)
     forest = a.add_fund(conn, "bf", "FRST", "Forest", "temporarily_restricted")["fund_id"]
     bank = a.account_by_code(conn, "1000")["account_id"]
+    map_bank_to_fund(conn, forest)
     a.record_grant_receipt(conn, "g", forest, "2026-01-10", 300_000, bank, grant_rev, "Grant")
     supplier = a.add_supplier(conn, "s", "Vendor")
     bill = a.create_bill(conn, "b", supplier["id"], "B-1", "2026-02-01", [
@@ -120,13 +131,17 @@ def test_migration_backfills_journal_lines():
 
 
 def test_reports_without_fund_filter_unchanged_and_statement_of_activities():
-    conn, _ = with_chart("reports")
+    conn, _ = with_chart("fund_reports")
     equity_pair(conn)
     gen = a.default_fund_id(conn)
     forest = a.add_fund(conn, "rf", "FRST", "Forest", "temporarily_restricted")["fund_id"]
     bank = a.account_by_code(conn, "1000")["account_id"]
+    petty = a.account_by_code(conn, "1010")["account_id"]
+    map_bank_to_fund(conn, forest)
+    actor = a._auth.admin_usernames(conn)[0]
+    a.map_cash_account(conn, "map:petty", petty, gen, actor=actor)
     rev = a.account_by_code(conn, "4000")["account_id"]
-    a.record_grant_receipt(conn, "g-gen", gen, "2026-01-05", 100_000, bank, rev, "Unrestricted grant")
+    a.record_grant_receipt(conn, "g-gen", gen, "2026-01-05", 100_000, petty, rev, "Unrestricted grant")
     a.record_grant_receipt(conn, "g-fr", forest, "2026-01-06", 200_000, bank, rev, "Forest grant")
     tb_all = a.trial_balance(conn, as_of="2026-01-31")
     tb_gen = a.trial_balance(conn, as_of="2026-01-31", fund_id=gen)
@@ -156,6 +171,7 @@ def test_capital_asset_spending_counts_against_restricted_available():
     forest = a.add_fund(conn, "cap:fund", "FRST", "Forest", "temporarily_restricted")["fund_id"]
     capital = a.add_account(conn, "cap:acct", "1500", "Equipment", "asset")["account_id"]
     bank = a.account_by_code(conn, "1000")["account_id"]
+    map_bank_to_fund(conn, forest)
     a.record_grant_receipt(conn, "g", forest, "2026-01-10", 100_000, bank, grant_rev, "Grant")
     a.post_journal_entry(conn, "cap", "2026-02-01", "Buy mower", [
         {"account_id": capital, "debit_cents": 60_000, "fund_id": forest},

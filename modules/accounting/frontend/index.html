@@ -40,8 +40,37 @@
 </head>
 <body>
 <h1>Accounting</h1>
-<p class="sub">Read-only view of this business's books. Local development surface: see
+<p class="sub">Books viewer with minimal admin actions for local dev (login, mapping, import). See
   <code>modules/accounting/README.md</code>.</p>
+
+<section id="admin-panel" style="margin-bottom:1rem;padding:.75rem;border:1px solid #8884;border-radius:8px">
+  <strong>Admin (prototype)</strong>
+  <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem;align-items:end">
+    <label>User <input id="auth-user" type="text" autocomplete="username"></label>
+    <label>Password <input id="auth-pass" type="password" autocomplete="current-password"></label>
+    <button type="button" id="btn-login">Log in</button>
+    <button type="button" id="btn-logout">Log out</button>
+    <span id="auth-status" class="pill"></span>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem;align-items:end">
+    <label>Cash account id <input id="map-account" type="number" min="1" style="width:5rem"></label>
+    <label>Fund id <input id="map-fund" type="number" min="1" style="width:5rem"></label>
+    <button type="button" id="btn-map">Map cash</button>
+    <select id="rule-name">
+      <option value="non_negative_cash">non_negative_cash</option>
+      <option value="restricted_fund_capacity">restricted_fund_capacity</option>
+      <option value="cash_fund_mapping">cash_fund_mapping</option>
+    </select>
+    <button type="button" id="btn-suspend">Suspend rule</button>
+    <button type="button" id="btn-reinstate">Reinstate rule</button>
+  </div>
+  <div style="margin-top:.75rem">
+    <label>Bank CSV <textarea id="csv-text" rows="3" style="width:100%;font:inherit"></textarea></label>
+    <label>Cash acct id <input id="import-account" type="number" min="1" style="width:5rem"></label>
+    <button type="button" id="btn-import">Import CSV</button>
+  </div>
+  <p id="admin-msg" style="opacity:.8;margin:.5rem 0 0"></p>
+</section>
 
 <nav id="tabs"></nav>
 <label>As of <input id="as-of" type="date"></label>
@@ -62,7 +91,35 @@ const TABS = [
   ["accounts", "Chart of accounts"],
   ["funds", "Funds"],
   ["fund-balances", "Fund balances"],
+  ["constraints", "Cash rules"],
+  ["bank-links", "Bank links"],
 ];
+
+let nextKey = 1;
+function idemKey(prefix) { return `${prefix}-${nextKey++}`; }
+
+async function writeJson(method, path, body) {
+  const response = await fetch(API + path, {
+    method, credentials: "include",
+    headers: {"Content-Type": "application/json", "Idempotency-Key": idemKey(path)},
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.detail || response.statusText);
+  }
+  return response.json();
+}
+
+async function refreshAuth() {
+  const node = document.getElementById("auth-status");
+  try {
+    const me = await load("/auth/me");
+    node.textContent = `Signed in: ${me.username}`;
+  } catch (ignored) {
+    node.textContent = "Not signed in";
+  }
+}
 
 const panel = document.getElementById("panel");
 const asOfInput = document.getElementById("as-of");
@@ -238,6 +295,25 @@ const VIEWS = {
       { key: "available_cents", label: "Available", number: true, get: r => money(r.available_cents) },
     ], report.funds)];
   },
+
+  constraints: async () => {
+    const rows = await load("/constraints");
+    return [table("Constraint rules", [
+      { key: "name", label: "Rule", get: r => r.name },
+      { key: "enforced", label: "Enforced", get: r => (r.enforced ? "yes" : "suspended") },
+      { key: "description", label: "Description", get: r => r.description },
+    ], rows)];
+  },
+
+  "bank-links": async () => {
+    const rows = await load("/bank-links");
+    return [table("Linked bank/card accounts (local prototype)", [
+      { key: "display_name", label: "Name", get: r => r.display_name },
+      { key: "link_kind", label: "Kind", get: r => r.link_kind },
+      { key: "ledger_account_id", label: "Ledger account", get: r => String(r.ledger_account_id) },
+    ], rows)];
+  },
+
 };
 
 async function aging(asOf, which, party) {
@@ -273,6 +349,55 @@ document.getElementById("tabs").replaceChildren(...TABS.map(([view, label]) => {
 
 asOfInput.value = new Date().toISOString().slice(0, 10);
 asOfInput.addEventListener("change", render);
+
+document.getElementById("btn-login").addEventListener("click", () => {
+  const msg = document.getElementById("admin-msg");
+  writeJson("POST", "/auth/login", {
+    username: document.getElementById("auth-user").value,
+    password: document.getElementById("auth-pass").value,
+  }).then(() => refreshAuth().then(() => { msg.textContent = "Logged in."; }))
+    .catch(error => { msg.textContent = String(error.message); });
+});
+document.getElementById("btn-logout").addEventListener("click", () => {
+  fetch(API + "/auth/logout", {method: "POST", credentials: "include"})
+    .then(() => refreshAuth())
+    .then(() => { document.getElementById("admin-msg").textContent = "Logged out."; });
+});
+document.getElementById("btn-map").addEventListener("click", () => {
+  const msg = document.getElementById("admin-msg");
+  writeJson("POST", "/cash-accounts/map", {
+    account_id: Number(document.getElementById("map-account").value),
+    fund_id: Number(document.getElementById("map-fund").value),
+    is_cash: true,
+  }).then(() => { msg.textContent = "Cash account mapped."; render(); })
+    .catch(error => { msg.textContent = String(error.message); });
+});
+document.getElementById("btn-suspend").addEventListener("click", () => {
+  const rule = document.getElementById("rule-name").value;
+  writeJson("POST", "/constraints/suspend", {rule_name: rule, reason: "UI override"})
+    .then(() => { document.getElementById("admin-msg").textContent = `Suspended ${rule}.`; render(); })
+    .catch(error => { document.getElementById("admin-msg").textContent = String(error.message); });
+});
+document.getElementById("btn-reinstate").addEventListener("click", () => {
+  const rule = document.getElementById("rule-name").value;
+  writeJson("POST", "/constraints/reinstate", {rule_name: rule, reason: "UI restore"})
+    .then(() => { document.getElementById("admin-msg").textContent = `Reinstated ${rule}.`; render(); })
+    .catch(error => { document.getElementById("admin-msg").textContent = String(error.message); });
+});
+document.getElementById("btn-import").addEventListener("click", () => {
+  const today = asOfInput.value || new Date().toISOString().slice(0, 10);
+  writeJson("POST", "/bank-imports", {
+    cash_account_id: Number(document.getElementById("import-account").value),
+    imported_on: today,
+    csv_text: document.getElementById("csv-text").value,
+  }).then(out => {
+    document.getElementById("admin-msg").textContent =
+      `Imported ${out.inserted_lines ?? out.lines?.length ?? 0} line(s).`;
+    render();
+  }).catch(error => { document.getElementById("admin-msg").textContent = String(error.message); });
+});
+
+refreshAuth();
 render();
 </script>
 </body>

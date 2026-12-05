@@ -164,6 +164,69 @@ def module_workspace(business_id: int, nerd_id: str, request: Request):
     return _call(adapter.workspace, account["id"], business_id, bindings)
 
 
+@router.get("/accounting/reports/cash-flow")
+def accounting_cash_flow(business_id: int, request: Request, from_date: str, to_date: str):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_cash_flow, account["id"], business_id, bindings, from_date, to_date)
+
+
+@router.get("/accounting/reports/expenses")
+def accounting_expenses(business_id: int, request: Request, from_date: str, to_date: str):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_expenses, account["id"], business_id, bindings, from_date, to_date)
+
+
+@router.get("/accounting/reports/tax-summary")
+def accounting_tax_summary(business_id: int, request: Request, from_date: str, to_date: str):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_tax_summary, account["id"], business_id, bindings, from_date, to_date)
+
+
+@router.get("/accounting/reports/payment-reminders")
+def accounting_payment_reminders(business_id: int, request: Request, as_of: str | None = None):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_payment_reminders, account["id"], business_id, bindings, as_of=as_of)
+
+
+@router.get("/accounting/reports/subledger/ar")
+def accounting_subledger_ar(business_id: int, request: Request, as_of: str | None = None):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_subledger_ar, account["id"], business_id, bindings, as_of=as_of)
+
+
+@router.get("/accounting/reports/subledger/ap")
+def accounting_subledger_ap(business_id: int, request: Request, as_of: str | None = None):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_subledger_ap, account["id"], business_id, bindings, as_of=as_of)
+
+
+@router.get("/accounting/reports/budgets/{budget_id}/vs-actual")
+def accounting_budget_vs_actual(business_id: int, budget_id: int, request: Request):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_budget_vs_actual, account["id"], business_id, bindings, budget_id)
+
+
 @router.post("/{nerd_id}/commands/{operation}")
 def module_command(business_id: int, nerd_id: str, operation: str, payload: dict, request: Request):
     from umbrella import registry

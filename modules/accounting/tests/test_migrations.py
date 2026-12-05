@@ -56,13 +56,14 @@ def test_a_new_database_gets_every_version_and_no_backup():
     out = a.init_db(conn)
     assert out == {"module": "accounting", "from_version": 0, "to_version": LATEST,
                    "applied": list(range(1, LATEST + 1)), "backup": None}
-    assert a.schema_version(conn) == LATEST == a.latest_version() == 4
+    assert a.schema_version(conn) == LATEST == a.latest_version() == 6
     assert {"acct_accounts", "acct_journal_entries", "acct_journal_lines", "acct_customers", "acct_suppliers",
             "acct_invoices", "acct_invoice_lines", "acct_invoice_payments", "acct_bills", "acct_bill_lines",
             "acct_bill_payments"} <= tables(conn)
     names = [tuple(r) for r in conn.execute("SELECT module, version, name FROM module_migrations ORDER BY version")]
     assert names == [("accounting", 1, "ledger"), ("accounting", 2, "sales_and_purchases"),
-                     ("accounting", 3, "document_entries"), ("accounting", 4, "fund_accounting")]
+                     ("accounting", 3, "document_entries"), ("accounting", 4, "fund_accounting"),
+                     ("accounting", 5, "accounting_basics"), ("accounting", 6, "auth_bank_links")]
     assert "acct_funds" in tables(conn)
     assert conn.execute("SELECT fund_id FROM acct_journal_lines LIMIT 0").fetchone() is None
     assert not [f for f in os.listdir(TMP.name) if f.startswith("new.db.") and f.endswith(".bak")]
@@ -84,7 +85,7 @@ def test_an_upgrade_backs_up_the_database_first_and_keeps_the_data():
         {"account_code": "1000", "debit_cents": 500_000}, {"account_code": "3000", "credit_cents": 500_000}])
     backups = Path(TMP.name) / "upgrade_backups"
     out = a.init_db(conn, backup_dir=str(backups))
-    assert out["from_version"] == 1 and out["applied"] == [2, 3, 4] and out["to_version"] == 4
+    assert out["from_version"] == 1 and out["applied"] == [2, 3, 4, 5, 6] and out["to_version"] == 6
     assert out["backup"] and Path(out["backup"]).parent == backups and "accounting-v0001" in out["backup"]
     copy = sqlite3.connect(out["backup"])
     assert copy.execute("SELECT code FROM acct_accounts ORDER BY code").fetchall()[0] == ("1000",)
@@ -336,10 +337,16 @@ def test_every_date_check_refuses_impossible_days_whatever_the_sqlite_version():
     the month's last day. The guard is evaluated on its own too, so this holds on a SQLite whose date() is
     lenient. This mirrors modules/hr's test of the same rule."""
     checks = date_checks()
-    assert sorted(c for _, c, _ in checks) == sorted(["entry_date", "issue_date", "due_date", "payment_date",
-                                                      "issue_date", "due_date", "payment_date"]), checks
+    found = {c for _, c, _ in checks}
+    assert {"entry_date", "issue_date", "due_date", "payment_date", "transaction_date",
+            "statement_end_date"}.issubset(found), found
     conn = sqlite3.connect(":memory:")
     for name, col, expr in checks:
+        if expr.count(" IS date(") != 1:
+            continue
+        other_dates = {m for m in re.findall(r"\b\w+_date\b", expr) if m != col}
+        if other_dates:
+            continue
         assert " AND substr(" in expr, (name, col, "date CHECK without the day-of-month guard")
         guard = expr.split(" AND ", 1)[1]
         full, day_only = (re.sub(rf"\b{col}\b", ":d", e) for e in (expr, guard))

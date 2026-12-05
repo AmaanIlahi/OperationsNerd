@@ -32,6 +32,13 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         workspace = self.finance()
         self.accounts = {row["code"]: row["id"] for row in workspace["accounts"]}
         self.general = next(row["id"] for row in workspace["funds"] if row["is_default"])
+        owner = self.response(self.owner.get("/api/auth/me"))
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("INSERT INTO accounting.admin_accounts(account_id) VALUES(%s) ON CONFLICT DO NOTHING",
+                         (owner["id"],))
+
+    def map_cash_fund(self, fund_id):
+        return self.accounting("map_cash_account", {"account_id": self.accounts["1000"], "fund_id": fund_id})
 
     def finance(self):
         return self.response(self.owner.get(self.accounting_base + "/workspace"))
@@ -105,6 +112,7 @@ class AccountingTests(flow.UmbrellaHTTPTests):
     def test_four_fund_regressions_capital_release_permanent_and_backdating(self):
         temporary = self.create_fund("TEMP")
         self.grant(temporary)
+        self.map_cash_fund(temporary)
         self.assertEqual(self.fund(temporary)["net_assets_minor"], 10000)
         self.assertEqual(self.fund(temporary)["available_minor"], 10000)
         capital = [{"account_id": self.accounts["1500"], "debit_minor": 4000},
@@ -124,6 +132,7 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         self.assertEqual(self.fund(permanent)["available_minor"], 10000)
         backdated = self.create_fund("BACK")
         self.grant(backdated, dated=(self.today - timedelta(days=10)).isoformat())
+        self.map_cash_fund(backdated)
         expense = lambda value: [{"account_id": self.accounts["5000"], "debit_minor": value},
                                  {"account_id": self.accounts["1000"], "credit_minor": value}]
         self.journal(expense(8000), fund=backdated, dated=(self.today - timedelta(days=1)).isoformat())
@@ -156,6 +165,7 @@ class AccountingTests(flow.UmbrellaHTTPTests):
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM accounting.command_requests WHERE idempotency_key='raw-unbalanced'").fetchone()["n"], 0)
         fund = self.create_fund("RAW")
         self.grant(fund, amount=100)
+        self.map_cash_fund(fund)
         with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
             # Bypass the Python ledger entirely: a balanced capital purchase
             # still cannot exceed the restricted fund's available capacity.
@@ -294,6 +304,155 @@ class AccountingTests(flow.UmbrellaHTTPTests):
         for value in (0, "2026-1-02", self.today.isoformat() + "T00:00:00Z"):
             self.accounting("post_journal_entry", {"entry_date": value, "memo": "Invalid calendar format", "lines": lines}, expected=422)
         self.journal([{**lines[0], "debit_minor": True}, lines[1]], expected=422)
+
+    def test_intraday_payment_before_receipt_on_same_date_rejected(self):
+        self.map_cash_fund(self.general)
+        spend = [{"account_id": self.accounts["5000"], "debit_minor": 100, "fund_id": self.general},
+                 {"account_id": self.accounts["1000"], "credit_minor": 100, "fund_id": self.general}]
+        self.journal(spend, dated=self.today.isoformat(), expected=422)
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 100, "fund_id": self.general},
+                      {"account_id": self.accounts["4000"], "credit_minor": 100, "fund_id": self.general}],
+                     dated=self.today.isoformat())
+
+    def test_bank_import_csv_and_ofx_dedupe(self):
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 50000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 50000}])
+        csv_text = "date,amount_cents,description\n%s,-2500,Bank fee\n" % self.today.isoformat()
+        imp = self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": csv_text, "format": "csv"})
+        self.assertEqual(imp["inserted_lines"], 1)
+        again = self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": csv_text, "format": "csv"})
+        self.assertEqual(again["skipped_duplicates"], 1)
+        ofx = """<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNAMT>-5.00</TRNAMT><FITID>int-ofx-1</FITID><DTPOSTED>%s000000</DTPOSTED><NAME>Fee</NAME></STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>""" % self.today.strftime("%Y%m%d")
+        self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": ofx, "format": "ofx"})
+        second_ofx = self.accounting("import_bank_file", {"cash_account_id": self.accounts["1000"],
+            "imported_on": self.today.isoformat(), "file_text": ofx, "format": "ofx"})
+        self.assertEqual(second_ofx["skipped_duplicates"], 1)
+
+    def test_reconciliation_and_budget_vs_actual(self):
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 80000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 80000}])
+        workspace = self.finance()
+        cash = next(a for a in workspace["accounts"] if a["id"] == self.accounts["1000"])
+        rec = self.accounting("start_bank_reconciliation", {"cash_account_id": self.accounts["1000"],
+            "statement_end_date": self.today.isoformat(),
+            "statement_ending_balance_minor": cash["balance_minor"]})
+        self.accounting("complete_bank_reconciliation", {"reconciliation_id": rec["id"]})
+        budget = self.accounting("create_budget", {"name": "Fixture budget",
+            "start_date": self.today.replace(month=1, day=1).isoformat(),
+            "end_date": self.today.isoformat(),
+            "lines": [{"account_id": self.accounts["5000"], "amount_minor": 20000}]})
+        self.journal([{"account_id": self.accounts["5000"], "debit_minor": 5000},
+                      {"account_id": self.accounts["1000"], "credit_minor": 5000}])
+        from modules.accounting import basics as pg_basics
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("SET search_path TO accounting, core, public")
+            vs = pg_basics.budget_vs_actual(conn, budget["id"])
+        self.assertEqual(vs["lines"][0]["amount_minor"], 20000)
+        self.assertEqual(vs["lines"][0]["actual_minor"], 5000)
+
+    def test_suspend_non_negative_cash_leaves_other_guards_enforced(self):
+        restricted = self.create_fund("SCOPE")
+        self.grant(restricted)
+        self.map_cash_fund(restricted)
+        self.map_cash_fund(self.general)
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "cash only"})
+        spend = [{"account_id": self.accounts["5000"], "debit_minor": 5000, "fund_id": self.general},
+                 {"account_id": self.accounts["1000"], "credit_minor": 5000, "fund_id": self.general}]
+        self.journal(spend)
+        capital = [{"account_id": self.accounts["1500"], "debit_minor": 50000},
+                   {"account_id": self.accounts["1000"], "credit_minor": 50000}]
+        self.journal(capital, fund=restricted, expected=422)
+        unmapped = [{"account_id": self.accounts["5000"], "debit_minor": 1000, "fund_id": restricted},
+                    {"account_id": self.accounts["1000"], "credit_minor": 1000, "fund_id": restricted}]
+        self.journal(unmapped, expected=422)
+        self.accounting("reinstate_constraint", {"rule_name": "non_negative_cash", "reason": "restore cash guard"})
+        self.journal(spend, expected=422)
+
+    def test_admin_gate_suspend_requires_configured_admin(self):
+        owner = self.response(self.owner.get("/api/auth/me"))
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("DELETE FROM accounting.admin_accounts WHERE account_id=%s", (owner["id"],))
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "nope"}, expected=403)
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("INSERT INTO accounting.admin_accounts(account_id) VALUES(%s) ON CONFLICT DO NOTHING",
+                         (owner["id"],))
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "classroom"})
+        self.accounting("reinstate_constraint", {"rule_name": "non_negative_cash", "reason": "restore"})
+
+    def test_cash_flow_and_expense_reports_after_posting(self):
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 10000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 10000}])
+        self.journal([{"account_id": self.accounts["5000"], "debit_minor": 2500},
+                      {"account_id": self.accounts["1000"], "credit_minor": 2500}])
+        from modules.accounting import basics as pg_basics
+        start = self.today.replace(month=1, day=1).isoformat()
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            conn.execute("SET search_path TO accounting, core, public")
+            cflow = pg_basics.cash_flow_statement(conn, start, self.today.isoformat())
+            exp = pg_basics.expense_report(conn, start, self.today.isoformat())
+        self.assertEqual(cflow["ending_cash_minor"], 7500)
+        self.assertEqual(exp["total_minor"], 2500)
+
+    def test_audit_request_key_foreign_key_at_commit(self):
+        owner = self.response(self.owner.get("/api/auth/me"))
+        with psycopg.connect(self.fixture.business_url(self.bid), autocommit=True, row_factory=dict_row) as conn:
+            with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+                with conn.transaction():
+                    conn.execute("""INSERT INTO accounting.constraint_events(rule_name,action,actor_id,reason,request_key)
+                        VALUES('non_negative_cash','suspend',%s,'orphan','missing-command-key')""", (owner["id"],))
+            self.assertIsNone(conn.execute("""SELECT 1 FROM accounting.constraint_events
+                WHERE request_key='missing-command-key'""").fetchone())
+        self.accounting("suspend_constraint", {"rule_name": "non_negative_cash", "reason": "fk regression"})
+        self.accounting("reinstate_constraint", {"rule_name": "non_negative_cash", "reason": "restore"})
+
+    def test_auto_approve_payments_below_and_above_threshold(self):
+        self.map_cash_fund(self.general)
+        self.journal([{"account_id": self.accounts["1000"], "debit_minor": 50000},
+                      {"account_id": self.accounts["3000"], "credit_minor": 50000}])
+        self.accounting("set_auto_approve_policy", {"bill_payment_threshold_minor": 5000,
+            "invoice_payment_threshold_minor": 5000})
+        small = self.accounting("create_bill", {"number": "AUTO-SMALL", "party_record_id": self.supplier["id"],
+            "issue_date": self.today.isoformat(), "due_date": (self.today + timedelta(days=10)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Supplies", "quantity": 1, "unit_price_minor": 3000, "account_id": self.accounts["5000"]}]})
+        bill = self.accounting("post_bill", {"document_id": small["id"]})
+        paid = self.accounting("auto_record_bill_payment", {"document_id": bill["id"], "amount_minor": 3000,
+            "cash_account_id": self.accounts["1000"], "payment_date": self.today.isoformat()})
+        self.assertEqual(paid["remaining_minor"], 0)
+        big = self.accounting("create_bill", {"number": "AUTO-BIG", "party_record_id": self.supplier["id"],
+            "issue_date": self.today.isoformat(), "due_date": (self.today + timedelta(days=10)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Bulk", "quantity": 1, "unit_price_minor": 8000, "account_id": self.accounts["5000"]}]})
+        big_bill = self.accounting("post_bill", {"document_id": big["id"]})
+        self.accounting("auto_record_bill_payment", {"document_id": big_bill["id"], "amount_minor": 8000,
+            "cash_account_id": self.accounts["1000"], "payment_date": self.today.isoformat()}, expected=409)
+        invoice = self.accounting("create_invoice", {"number": "AUTO-INV", "party_record_id": self.customer["id"],
+            "issue_date": self.today.isoformat(), "due_date": (self.today + timedelta(days=7)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Toys", "quantity": 1, "unit_price_minor": 2000, "account_id": self.accounts["4000"]}]})
+        self.accounting("post_invoice", {"document_id": invoice["id"]})
+        self.accounting("auto_record_invoice_payment", {"document_id": invoice["id"], "amount_minor": 2000,
+            "cash_account_id": self.accounts["1000"], "payment_date": self.today.isoformat()})
+
+    def test_payment_reminders_and_subledger_http_reports(self):
+        overdue = self.accounting("create_invoice", {"number": "REM-1", "party_record_id": self.customer["id"],
+            "issue_date": (self.today - timedelta(days=20)).isoformat(),
+            "due_date": (self.today - timedelta(days=5)).isoformat(), "currency": "USD",
+            "lines": [{"description": "Late", "quantity": 1, "unit_price_minor": 1000, "account_id": self.accounts["4000"]}]})
+        self.accounting("post_invoice", {"document_id": overdue["id"]})
+        start = self.today.replace(month=1, day=1).isoformat()
+        reminders = self.response(self.owner.get(self.accounting_base + "/reports/payment-reminders?as_of="
+            + self.today.isoformat()))
+        self.assertEqual(len(reminders["overdue_invoices"]), 1)
+        ar = self.response(self.owner.get(self.accounting_base + "/reports/subledger/ar?as_of=" + self.today.isoformat()))
+        self.assertEqual(ar["control_account"]["code"], "1100")
+        self.assertGreater(ar["control_balance_minor"], 0)
+        ap = self.response(self.owner.get(self.accounting_base + "/reports/subledger/ap"))
+        self.assertEqual(ap["control_account"]["code"], "2000")
+        tax = self.response(self.owner.get(self.accounting_base + f"/reports/tax-summary?from_date={start}&to_date={self.today.isoformat()}"))
+        self.assertIn("categories", tax)
 
 
 def load_tests(loader, tests, pattern):

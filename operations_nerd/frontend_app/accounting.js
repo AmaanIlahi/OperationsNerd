@@ -5,9 +5,10 @@ BusinessModules.register('accounting', {
     customer: {label: 'Customers', names: ['client'], fields: {name: {label: 'Name', type: 'text'}, address: {label: 'Shipping address', type: 'text', optional: true}}},
     supplier: {label: 'Suppliers', names: ['vendor'], fields: {name: {label: 'Name', type: 'text'}, address: {label: 'Address', type: 'text', optional: true}}},
   },
-  setupDescription: 'Accounting uses the existing customers and suppliers. Enabling it creates a USD prototype chart of accounts and a General fund. Bills, invoices, payments and journal entries are recorded only when you explicitly submit them.',
+  setupDescription: 'Accounting uses the existing customers and suppliers. Enabling it creates a USD prototype chart of accounts and a General fund. Bills, invoices, payments and journal entries are recorded only when you explicitly submit them. Cash and restricted-fund checks use intraday posting order (entry date, then entry id). Admin overrides use the host session actor_id, not request-body names.',
   renderWorkspace(ctx, w, h) {
-    const {el, table, form, action, field, select, money, day, label, input} = h;
+    const {el, table, form, action, field, select, money, day, label, input, api} = h;
+    const reportBase = ctx.business ? `/businesses/${ctx.business.id}/accounting/reports` : null;
     const accounts = w.accounts || [], active = accounts.filter(account => account.is_active !== false), funds = w.funds || [];
     const accountOptions = rows => rows.map(account => [account.id, account.code + ' · ' + account.name]);
     const fundOptions = rows => rows.map(fund => [fund.id, fund.code + ' · ' + fund.name]);
@@ -122,8 +123,96 @@ BusinessModules.register('accounting', {
       el('p', {class: 'muted', text: 'Trial balance totals: ' + money(w.trial_balance?.total_debits_minor) + ' USD debit; ' + money(w.trial_balance?.total_credits_minor) + ' USD credit.'}),
       table('Receivables aging', w.ar_aging?.rows || [], [['Invoice', row => row.number], ['Customer', row => row.party_name], ['Due', row => row.due_date], ['Remaining (USD)', row => money(row.remaining_minor)], ['Days overdue', row => row.days_overdue]]),
       table('Payables aging', w.ap_aging?.rows || [], [['Bill', row => row.number], ['Supplier', row => row.party_name], ['Due', row => row.due_date], ['Remaining (USD)', row => money(row.remaining_minor)], ['Days overdue', row => row.days_overdue]]));
+    const rules = () => el('div', null,
+      table('Cash rules', w.constraint_rules || [], [['Rule', r => r.name], ['Enforced', r => r.enforced ? 'Yes' : 'Suspended'], ['Description', r => r.description]]),
+      table('Constraint audit log', w.constraint_events || [], [['Rule', r => r.rule_name], ['Action', r => label(r.action)], ['Reason', r => r.reason], ['When', r => r.created_at]]),
+      el('div', {class: 'logistics-grid'},
+        form('Suspend rule (admin)', {rule_name: select('Rule', (w.constraint_rules || []).map(r => [r.name, r.name])), reason: text('Reason')}, 'suspend_constraint'),
+        form('Reinstate rule (admin)', {rule_name: select('Rule', (w.constraint_rules || []).map(r => [r.name, r.name])), reason: text('Reason')}, 'reinstate_constraint')),
+      form('Map cash account to fund (admin)', {account_id: select('Cash account', accountOptions(cash)), fund_id: select('Fund', fundOptions(funds))}, 'map_cash_account'));
+    const pendingImports = w.bank_import_lines || [];
+    const bank = () => el('div', null,
+      table('Bank/card links', w.bank_links || [], [['Name', r => r.display_name], ['Kind', r => r.link_kind], ['Account', r => r.ledger_account_id]]),
+      form('Create bank link', {display_name: text('Display name'), link_kind: select('Kind', [['bank', 'Bank'], ['card', 'Card']]),
+        ledger_account_id: select('Ledger account', accountOptions(active)), fund_id: select('Fund', fundOptions(funds), true)}, 'create_bank_link'),
+      form('Import bank file', {cash_account_id: select('Cash account', accountOptions(cash)), imported_on: date('Imported on'),
+        format: select('Format', [['csv', 'CSV'], ['ofx', 'OFX'], ['qfx', 'QFX'], ['qif', 'QIF']]), file_text: field('File contents', 'textarea')}, 'import_bank_file'),
+      table('Pending import lines', pendingImports, [['Line', r => r.id], ['Date', r => r.transaction_date], ['Amount (USD)', r => money(r.amount_minor)], ['Description', r => r.description]]),
+      form('Post import line', {line_id: select('Pending line', pendingImports.map(line => [line.id, line.id + ' · ' + line.description])), expense_account_id: select('Offset account', accountOptions(active.filter(a => ['expense', 'income'].includes(a.account_type)))), fund_id: select('Fund', fundOptions(funds), true)}, 'post_bank_import_line'),
+      el('div', {class: 'logistics-grid'},
+        form('Start reconciliation', {cash_account_id: select('Cash account', accountOptions(cash)), statement_end_date: date('Statement end'),
+          statement_ending_balance_minor: amount('Statement ending balance (USD)')}, 'start_bank_reconciliation', body => ({...body, statement_ending_balance_minor: h.minor(body.statement_ending_balance_minor)})),
+        form('Complete reconciliation', {reconciliation_id: field('Open reconciliation id', 'integer'), adjustment_equity_account_id: select('Adjustment equity', accountOptions(active.filter(a => a.account_type === 'equity')), true), fund_id: select('Fund', fundOptions(funds), true)}, 'complete_bank_reconciliation')));
+    const budgets = () => {
+      const versusBox = el('div'), errorBox = el('div', {role: 'alert'});
+      const runVs = async budgetId => {
+        if (!reportBase || !budgetId) return;
+        try {
+          const vs = await api('GET', `${reportBase}/budgets/${budgetId}/vs-actual`);
+          versusBox.replaceChildren(table('Budget vs actual', vs.lines || [], [['Account', row => row.account_id], ['Budget (USD)', row => money(row.amount_minor)], ['Actual (USD)', row => money(row.actual_minor)], ['Variance (USD)', row => money(row.variance_minor)]]));
+        } catch (error) { versusBox.replaceChildren(el('div', {class: 'error', text: error.message})); }
+      };
+      return el('div', null,
+        table('Budget periods', w.budgets || [], [['Name', r => r.name], ['Start', r => r.start_date], ['End', r => r.end_date], ['Id', r => r.id]]),
+        form('Create budget period', {name: text('Name'), start_date: date('Start'), end_date: date('End'),
+          lines: text('Lines JSON', '[{"account_id":0,"amount_minor":0}]', true)}, 'create_budget', body => {
+          const parsed = JSON.parse(body.lines || '[]');
+          return {...body, lines: parsed};
+        }, 'Provide lines as JSON array with account_id and amount_minor.'),
+        el('div', {class: 'logistics-card'}, el('h3', {text: 'Budget vs actual'}),
+          el('label', {class: 'logistics-field'}, 'Budget id',
+            (() => { const control = field('Budget id', 'integer'); control.onchange = () => runVs(Number(control.value)); return control; })()),
+          errorBox, versusBox));
+    };
+    const policy = w.auto_approve_policy || {bill_payment_threshold_minor: 0, invoice_payment_threshold_minor: 0};
+    const autoApprove = () => el('div', null,
+      el('p', {class: 'muted', text: 'Bill threshold: ' + money(policy.bill_payment_threshold_minor) + ' USD · Invoice threshold: ' + money(policy.invoice_payment_threshold_minor) + ' USD'}),
+      form('Set auto-approve policy (admin)', {bill_payment_threshold_minor: amount('Bill payment threshold'), invoice_payment_threshold_minor: amount('Invoice payment threshold')}, 'set_auto_approve_policy', body => ({
+        bill_payment_threshold_minor: h.minor(body.bill_payment_threshold_minor), invoice_payment_threshold_minor: h.minor(body.invoice_payment_threshold_minor)})),
+      el('div', {class: 'logistics-grid'},
+        form('Auto-record bill payment', {document_id: select('Open bill', (w.bills || []).filter(b => b.remaining_minor > 0).map(b => [b.id, b.number])), amount_minor: amount('Amount'), cash_account_id: select('Cash', accountOptions(cash)), payment_date: date('Payment date'), reference: text('Reference', '', true)}, 'auto_record_bill_payment', body => ({...body, amount_minor: h.minor(body.amount_minor)})),
+        form('Auto-record invoice payment', {document_id: select('Open invoice', (w.invoices || []).filter(i => i.remaining_minor > 0).map(i => [i.id, i.number])), amount_minor: amount('Amount'), cash_account_id: select('Cash', accountOptions(cash)), payment_date: date('Payment date'), reference: text('Reference', '', true)}, 'auto_record_invoice_payment', body => ({...body, amount_minor: h.minor(body.amount_minor)}))));
+    const assets = () => el('div', null,
+      table('Fixed assets', w.fixed_assets || [], [['Name', r => r.name], ['Cost (USD)', r => money(r.cost_minor)], ['In service', r => r.in_service_date]]),
+      form('Add fixed asset', {name: text('Name'), asset_account_id: select('Asset account', accountOptions(active)), accumulated_depreciation_account_id: select('Accumulated depreciation', accountOptions(active)),
+        depreciation_expense_account_id: select('Depreciation expense', accountOptions(active.filter(a => a.account_type === 'expense'))), cost_minor: amount('Cost'), in_service_date: date('In service'), fund_id: select('Fund', fundOptions(funds), true)}, 'add_fixed_asset', body => ({...body, cost_minor: h.minor(body.cost_minor)})),
+      form('Record depreciation', {fixed_asset_id: select('Asset', (w.fixed_assets || []).map(a => [a.id, a.name])), entry_date: date('Entry date'), amount_minor: amount('Amount')}, 'record_depreciation', body => ({...body, amount_minor: h.minor(body.amount_minor)})));
+    const reports = () => {
+      const box = el('div'), err = el('div', {role: 'alert'});
+      const from = field('From', 'date', {value: day().slice(0, 8) + '01'}), to = field('To', 'date', {value: day()}), asOf = field('As of', 'date', {value: day()});
+      async function load(kind) {
+        if (!reportBase) return;
+        try {
+          let data;
+          if (kind === 'reminders') data = await api('GET', `${reportBase}/payment-reminders?as_of=${encodeURIComponent(asOf.value)}`);
+          else if (kind === 'ar') data = await api('GET', `${reportBase}/subledger/ar?as_of=${encodeURIComponent(asOf.value)}`);
+          else if (kind === 'ap') data = await api('GET', `${reportBase}/subledger/ap?as_of=${encodeURIComponent(asOf.value)}`);
+          else data = await api('GET', `${reportBase}/${kind}?from_date=${encodeURIComponent(from.value)}&to_date=${encodeURIComponent(to.value)}`);
+          const render = kind === 'cash-flow' ? () => el('p', {text: 'Net cash ' + money(data.net_cash_minor) + ' USD · Ending cash ' + money(data.ending_cash_minor) + ' USD'})
+            : kind === 'expenses' ? () => table('Expenses', data.lines || [], [['Account', r => r.code + ' · ' + r.name], ['Amount (USD)', r => money(r.amount_minor)]])
+            : kind === 'tax-summary' ? () => table('Tax summary', data.categories || [], [['Category', r => label(r.tax_category)], ['Amount (USD)', r => money(r.amount_minor)]])
+            : kind === 'reminders' ? () => el('div', null, table('Overdue invoices', data.overdue_invoices || [], [['Number', r => r.number], ['Due', r => r.due_date]]), table('Overdue bills', data.overdue_bills || [], [['Number', r => r.number], ['Due', r => r.due_date]]))
+            : () => el('p', {text: 'Control balance ' + money(data.control_balance_minor) + ' USD as of ' + data.as_of});
+          box.replaceChildren(render());
+        } catch (error) { box.replaceChildren(el('div', {class: 'error', text: error.message})); }
+      }
+      return el('div', null,
+        el('div', {class: 'logistics-form-grid'},
+          el('label', {class: 'logistics-field'}, 'From', from),
+          el('label', {class: 'logistics-field'}, 'To', to),
+          el('label', {class: 'logistics-field'}, 'As of (reminders / subledgers)', asOf)),
+        el('div', {class: 'logistics-actions'},
+          ...[['Cash flow', 'cash-flow'], ['Expenses', 'expenses'], ['Tax summary', 'tax-summary'], ['Reminders', 'reminders'], ['AR subledger', 'ar'], ['AP subledger', 'ap']]
+            .map(([name, key]) => el('button', {type: 'button', text: name, onclick: () => load(key)}))),
+        err, box);
+    };
     return el('div', null, el('p', {class: 'muted', text: 'USD bookkeeping for invoices, bills, journal entries and restricted funds. Payments record completed bank or cash movements.'}),
-      h.tabs(['Overview', 'Invoices', 'Bills', 'Journal', 'Funds', 'Accounts'], tab => tab === 'Overview' ? el('div', null, overview(), paymentTiming()) : tab === 'Invoices' ? documents('invoice') : tab === 'Bills' ? documents('bill') : tab === 'Journal' ? journal() : tab === 'Funds' ? fundView() : accountView()),
+      h.tabs(['Overview', 'Invoices', 'Bills', 'Journal', 'Funds', 'Accounts', 'Cash rules', 'Bank', 'Budgets', 'Assets', 'Auto-approve', 'Reports'],
+        tab => tab === 'Overview' ? el('div', null, overview(), paymentTiming())
+          : tab === 'Invoices' ? documents('invoice') : tab === 'Bills' ? documents('bill')
+          : tab === 'Journal' ? journal() : tab === 'Funds' ? fundView() : tab === 'Accounts' ? accountView()
+          : tab === 'Cash rules' ? rules() : tab === 'Bank' ? bank() : tab === 'Budgets' ? budgets()
+          : tab === 'Assets' ? assets() : tab === 'Auto-approve' ? autoApprove() : reports()),
       w.limitations?.length ? el('details', {class: 'logistics-settings'}, el('summary', {text: 'Accounting coverage'}), el('ul', null, w.limitations.map(text => el('li', {text})))) : null);
   },
 });

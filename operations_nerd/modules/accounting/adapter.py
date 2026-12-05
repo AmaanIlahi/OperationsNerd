@@ -11,7 +11,7 @@ from db import db as core_db
 from db.postgres import CORE_WRITE_LOCK
 from umbrella.bindings import validate_bindings
 
-from . import db, ledger
+from . import basics, db, ledger
 from .errors import AccountingError, Conflict, Forbidden, NotFound
 
 Positive = Annotated[StrictInt, Field(gt=0, le=9223372036854775807)]
@@ -107,7 +107,7 @@ class Payment(DocumentPost):
     amount_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
     cash_account_id: Positive
     payment_date: date
-    reference: Text
+    reference: Text | None = None
 
 
 class Void(DocumentPost):
@@ -129,6 +129,93 @@ class Release(Input):
     amount_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
     entry_date: date
     memo: Text
+
+
+class MapCash(Input):
+    account_id: Positive
+    fund_id: Positive | None = None
+
+
+class ConstraintAction(Input):
+    rule_name: Text
+    reason: Text
+
+
+class AutoApprove(Input):
+    bill_payment_threshold_minor: Money
+    invoice_payment_threshold_minor: Money
+
+
+class BankLink(Input):
+    display_name: Text
+    link_kind: Literal["bank", "card"]
+    ledger_account_id: Positive
+    fund_id: Positive | None = None
+
+
+class BankImport(Input):
+    cash_account_id: Positive
+    imported_on: date
+    file_text: Text
+    format: Literal["csv", "ofx", "qfx", "qif"] = "csv"
+    filename: Text | None = None
+    bank_link_id: Positive | None = None
+
+
+class PostImportLine(Input):
+    line_id: Positive
+    expense_account_id: Positive
+    fund_id: Positive | None = None
+
+
+class BudgetLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: Positive
+    fund_id: Positive | None = None
+    amount_minor: Money
+
+
+class Budget(Input):
+    name: Text
+    start_date: date
+    end_date: date
+    lines: Annotated[list[BudgetLine], Field(min_length=1, max_length=500)]
+
+
+class ReconciliationStart(Input):
+    cash_account_id: Positive
+    statement_end_date: date
+    statement_ending_balance_minor: Money
+
+
+class ReconciliationComplete(Input):
+    reconciliation_id: Positive
+    adjustment_equity_account_id: Positive | None = None
+    fund_id: Positive | None = None
+
+
+class AutoReverseJournal(Journal):
+    auto_reverse_on: date
+
+
+class ProcessAutoReversals(Input):
+    as_of: date | None = None
+
+
+class FixedAsset(Input):
+    name: Text
+    asset_account_id: Positive
+    accumulated_depreciation_account_id: Positive
+    depreciation_expense_account_id: Positive
+    cost_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
+    in_service_date: date
+    fund_id: Positive | None = None
+
+
+class Depreciation(Input):
+    fixed_asset_id: Positive
+    entry_date: date
+    amount_minor: Annotated[StrictInt, Field(gt=0, le=ledger.MAX_MINOR)]
 
 
 @contextmanager
@@ -205,22 +292,67 @@ def workspace(account_id, business_id, bindings):
     with _connection(account_id, business_id, bindings) as (conn, clean):
         with conn.transaction():
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            return {"currency": "USD", **ledger.financial_reports(conn), "references": _references(conn, business_id, clean),
+            return {"currency": "USD", **ledger.financial_reports(conn), **basics.workspace_extras(conn),
+                    "references": _references(conn, business_id, clean),
                     "payment_mode": "recorded_only", "limitations": [
                         "Bills, journal postings and payments are explicit owner actions; no bank transfer is executed.",
                         "Restricted capacity is income and net equity credits less expenses and designated capital net debits; permanent releases are blocked.",
                         "Tax, foreign exchange, payroll calculation, refunds and automatic inventory costing are not implemented."]}
 
 
+def _read_reports(account_id, business_id, bindings, fn, *args, **kwargs):
+    with _connection(account_id, business_id, bindings) as (conn, _clean):
+        with conn.transaction():
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            return db.json_value(fn(conn, *args, **kwargs))
+
+
+def report_cash_flow(account_id, business_id, bindings, from_date, to_date):
+    return _read_reports(account_id, business_id, bindings, basics.cash_flow_statement, from_date, to_date)
+
+
+def report_expenses(account_id, business_id, bindings, from_date, to_date):
+    return _read_reports(account_id, business_id, bindings, basics.expense_report, from_date, to_date)
+
+
+def report_tax_summary(account_id, business_id, bindings, from_date, to_date):
+    return _read_reports(account_id, business_id, bindings, basics.tax_summary, from_date, to_date)
+
+
+def report_payment_reminders(account_id, business_id, bindings, as_of=None):
+    return _read_reports(account_id, business_id, bindings, basics.payment_reminders, as_of=as_of)
+
+
+def report_subledger_ar(account_id, business_id, bindings, as_of=None):
+    return _read_reports(account_id, business_id, bindings, basics.subledger_ar, as_of=as_of)
+
+
+def report_subledger_ap(account_id, business_id, bindings, as_of=None):
+    return _read_reports(account_id, business_id, bindings, basics.subledger_ap, as_of=as_of)
+
+
+def report_budget_vs_actual(account_id, business_id, bindings, budget_id):
+    return _read_reports(account_id, business_id, bindings, basics.budget_vs_actual, budget_id)
+
+
 MODELS = {"create_account": Account, "update_account": AccountUpdate, "create_fund": Fund, "update_fund": FundUpdate,
     "post_journal_entry": Journal, "reverse_entry": Reversal, "create_invoice": Document, "create_bill": Document,
     "post_invoice": DocumentPost, "post_bill": DocumentPost, "record_invoice_payment": Payment, "record_bill_payment": Payment,
-    "void_invoice": Void, "void_bill": Void, "grant_receipt": Grant, "release_fund": Release}
+    "void_invoice": Void, "void_bill": Void, "grant_receipt": Grant, "release_fund": Release,
+    "map_cash_account": MapCash, "suspend_constraint": ConstraintAction, "reinstate_constraint": ConstraintAction,
+    "set_auto_approve_policy": AutoApprove, "create_bank_link": BankLink, "import_bank_file": BankImport,
+    "post_bank_import_line": PostImportLine, "create_budget": Budget,
+    "start_bank_reconciliation": ReconciliationStart, "complete_bank_reconciliation": ReconciliationComplete,
+    "post_journal_entry_with_auto_reverse": AutoReverseJournal, "process_auto_reversals": ProcessAutoReversals,
+    "add_fixed_asset": FixedAsset, "record_depreciation": Depreciation,
+    "auto_record_bill_payment": Payment, "auto_record_invoice_payment": Payment}
 
 
 def invoke(account_id, business_id, bindings, operation, payload):
     if operation not in MODELS:
         raise AccountingError("Unknown Accounting operation")
+    if payload.get("actor_id") is not None or payload.get("actor") is not None:
+        raise AccountingError("The authenticated session supplies the actor; do not send actor or actor_id in the body")
     try:
         values = MODELS[operation].model_validate(payload).model_dump(mode="json")
     except ValidationError as error:
@@ -267,8 +399,13 @@ def invoke(account_id, business_id, bindings, operation, payload):
                 party = _party(tx, business_id, clean["customer" if kind == "invoice" else "supplier"], doc["party_record_id"])
                 return ledger.post_document(tx, kind=kind, actor_id=account_id, request_key=key, party_snapshot=party, **values)
             if operation in ("record_invoice_payment", "record_bill_payment"):
+                ref = values.get("reference") or key
                 return ledger.pay_document(tx, kind="invoice" if operation == "record_invoice_payment" else "bill",
-                    actor_id=account_id, request_key=key, **values)
+                    actor_id=account_id, request_key=key, **{**values, "reference": ref})
+            if operation == "auto_record_bill_payment":
+                return basics.auto_record_bill_payment(tx, actor_id=account_id, request_key=key, **values)
+            if operation == "auto_record_invoice_payment":
+                return basics.auto_record_invoice_payment(tx, actor_id=account_id, request_key=key, **values)
             if operation in ("void_invoice", "void_bill"):
                 return ledger.void_document(tx, kind="invoice" if operation == "void_invoice" else "bill",
                     actor_id=account_id, request_key=key, **values)
@@ -296,5 +433,57 @@ def invoke(account_id, business_id, bindings, operation, payload):
                         {"account_id": clearing, "fund_id": fund["id"], "credit_minor": amount},
                         {"account_id": clearing, "fund_id": general, "debit_minor": amount},
                         {"account_id": unrestricted, "fund_id": general, "credit_minor": amount}])
+            if operation == "map_cash_account":
+                return basics.map_cash_account(tx, account_id=values["account_id"], fund_id=values.get("fund_id"),
+                                               actor_id=account_id)
+            if operation == "suspend_constraint":
+                return basics.suspend_constraint(tx, rule_name=values["rule_name"], reason=values["reason"],
+                                                 actor_id=account_id, request_key=key)
+            if operation == "reinstate_constraint":
+                return basics.reinstate_constraint(tx, rule_name=values["rule_name"], reason=values["reason"],
+                                                   actor_id=account_id, request_key=key)
+            if operation == "set_auto_approve_policy":
+                return basics.set_auto_approve_policy(tx, bill_payment_threshold_minor=values["bill_payment_threshold_minor"],
+                    invoice_payment_threshold_minor=values["invoice_payment_threshold_minor"], actor_id=account_id)
+            if operation == "create_bank_link":
+                return basics.create_bank_link(tx, display_name=values["display_name"], link_kind=values["link_kind"],
+                    ledger_account_id=values["ledger_account_id"], fund_id=values.get("fund_id"), request_key=key)
+            if operation == "import_bank_file":
+                return basics.import_bank_file(tx, cash_account_id=values["cash_account_id"],
+                    imported_on=values["imported_on"], file_text=values["file_text"], format=values.get("format", "csv"),
+                    filename=values.get("filename"), request_key=key, bank_link_id=values.get("bank_link_id"))
+            if operation == "post_bank_import_line":
+                return basics.post_bank_import_line(tx, line_id=values["line_id"],
+                    expense_account_id=values["expense_account_id"], fund_id=values.get("fund_id"),
+                    actor_id=account_id, request_key=key)
+            if operation == "create_budget":
+                return basics.create_budget(tx, name=values["name"], start_date=values["start_date"],
+                    end_date=values["end_date"], lines=values["lines"], request_key=key)
+            if operation == "start_bank_reconciliation":
+                return basics.start_bank_reconciliation(tx, cash_account_id=values["cash_account_id"],
+                    statement_end_date=values["statement_end_date"],
+                    statement_ending_balance_minor=values["statement_ending_balance_minor"], request_key=key)
+            if operation == "complete_bank_reconciliation":
+                return basics.complete_bank_reconciliation(tx, reconciliation_id=values["reconciliation_id"],
+                    actor_id=account_id, request_key=key,
+                    adjustment_equity_account_id=values.get("adjustment_equity_account_id"),
+                    fund_id=values.get("fund_id"))
+            if operation == "post_journal_entry_with_auto_reverse":
+                return basics.post_journal_entry_with_auto_reverse(tx, actor_id=account_id, request_key=key,
+                    entry_date=values["entry_date"], memo=values["memo"], lines=values["lines"],
+                    auto_reverse_on=values["auto_reverse_on"])
+            if operation == "process_auto_reversals":
+                return basics.process_auto_reversals(tx, actor_id=account_id, request_key=key,
+                    as_of=values.get("as_of"))
+            if operation == "add_fixed_asset":
+                return basics.add_fixed_asset(tx, name=values["name"], asset_account_id=values["asset_account_id"],
+                    accumulated_depreciation_account_id=values["accumulated_depreciation_account_id"],
+                    depreciation_expense_account_id=values["depreciation_expense_account_id"],
+                    cost_minor=values["cost_minor"], in_service_date=values["in_service_date"],
+                    fund_id=values.get("fund_id"), request_key=key)
+            if operation == "record_depreciation":
+                return basics.record_depreciation(tx, fixed_asset_id=values["fixed_asset_id"],
+                    entry_date=values["entry_date"], amount_minor=values["amount_minor"],
+                    actor_id=account_id, request_key=key)
             raise AccountingError("Unsupported Accounting operation")
         return db.run_command(conn, operation, key, {"business_id": business_id, **values}, work)
