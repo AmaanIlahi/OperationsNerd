@@ -415,6 +415,14 @@ class OpeningInput(Command):
     expiry_date: date | None = None
 
 
+class TrackLotsInput(Command):
+    item_id: PositiveInt
+
+
+class ReleaseInput(Command):
+    reservation_id: PositiveInt
+
+
 class ShipmentInput(Command):
     shipment_number: Text
     order_ref: Text
@@ -456,6 +464,8 @@ OPERATIONS = {
     'receive_delivery': (DeliveryInput, stock.receive_delivery),
     'reserve': (ReserveInput, stock.reserve),
     'open_stock': (OpeningInput, stock.open_stock),
+    'track_lots': (TrackLotsInput, stock.track_lots),
+    'release_reservation': (ReleaseInput, stock.release),
     'create_shipment': (ShipmentInput, fulfillment.create_shipment),
     'add_shipment_line': (ShipmentLineInput, fulfillment.add_shipment_line),
     'dispatch': (DispatchInput, fulfillment.dispatch),
