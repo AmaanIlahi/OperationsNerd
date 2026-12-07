@@ -111,5 +111,7 @@ for example `{"document_id": 7, "lines": [{"line_no": 1}]}`. Optional `unit_cost
   (here $50.50 / 10 = $5.05 a unit, so $50.50 for the 10 sold).
 - One COGS entry per invoice. A second call is a conflict.
 - Refused when the invoice is a draft, when no bill has been posted and no cost is given, or when the entry would take Inventory below zero.
+- Refused when a manual COGS journal dated on or after the invoice date already exists for the same sale, so the sale is not costed twice. Pass confirm_existing_manual_cogs=true to post anyway.
+- Known limit: a manual COGS entry dated before the invoice date is not detected by this guard, so the same sale can still be costed twice (a 1,000 cost shows as 1,500 in the ledger). Check for earlier manual entries before using automatic COGS. Closing this gap needs a separate change.
 - Voiding an unpaid invoice also reverses its COGS entry.
 - Service lines are not costed unless named.
