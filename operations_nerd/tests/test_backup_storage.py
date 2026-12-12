@@ -32,6 +32,18 @@ class StorageTests(unittest.TestCase):
                 storage.download_archive(archive.name,Path(folder)/'corrupted')
             self.assertFalse((Path(folder)/'corrupted'/archive.name).exists())
 
+    def test_download_keeps_binary_bytes_unchanged(self):
+        # Ask for binary mode at os.open: Windows descriptors default to text mode.
+        client=Bucket();data=b'PGDMP\n\r\n\x1a\x00\xff\n'
+        with tempfile.TemporaryDirectory() as folder,patch.object(storage,'_client',return_value=(client,'private-test')):
+            archive=Path(folder)/'business-1-test.dump';archive.write_bytes(data)
+            storage.store_archive(archive)
+            with patch.object(storage,'open_private',wraps=storage.open_private) as opened:
+                copy=storage.download_archive(archive.name,Path(folder)/'download')
+            self.assertEqual(copy.read_bytes(),data)
+            binary=getattr(os,'O_BINARY',0)
+            for call in opened.call_args_list:self.assertEqual(call.args[1]&binary,binary)
+
     def test_upload_failure_is_fatal_and_retains_local_archive(self):
         client=Bucket()
         with tempfile.TemporaryDirectory() as folder,patch.object(storage,'_client',return_value=(client,'private-test')):
