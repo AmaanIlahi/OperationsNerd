@@ -40,11 +40,13 @@ def normalize_email(email: str) -> str:
 
 
 def check_email(email: str) -> bool:
-    return len(email) <= 254 and bool(_EMAIL_RE.match(email))
+    return len(email) <= 254 and "\x00" not in email and bool(_EMAIL_RE.match(email))
 
 
 def check_password(password: str) -> str | None:
     """Returns a problem description, or None if the password is acceptable."""
+    if "\x00" in password:
+        return "Password must not contain NUL characters"
     if len(password) < MIN_PASSWORD_LENGTH:
         return f"Password must be at least {MIN_PASSWORD_LENGTH} characters"
     if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:

@@ -854,19 +854,21 @@ async function sendChat(retry) {
 
 // One plain-language renderer per operation type. `c` resolves keys to labels,
 // including things the same proposal creates (referred to by their `ref`).
+// Renames take the old label from the saved impact entry `i`, because the
+// current spec already holds the new one once the proposal is applied.
 const OP_TEXT = {
   create_entity_type: (o) => `Create the entity type “${o.label}”`,
-  update_entity_type: (o, c) => `Rename “${c.entity(o.entity)}” to “${o.label}”`,
+  update_entity_type: (o, c, i) => `Rename “${(i && i.entity_label) || c.entity(o.entity)}” to “${o.label}”`,
   archive_entity_type: (o, c) => `Archive “${c.entity(o.entity)}” and any links to it (records are kept, just hidden)`,
   restore_entity_type: (o, c) => `Restore “${c.entity(o.entity)}” and the links archived with it`,
   add_field: (o, c) => `Add a ${o.type.replaceAll('_', ' ')} field “${o.label}” to “${c.entity(o.entity)}”`
     + (o.required ? ' (required)' : '') + (o.options ? ` with options: ${o.options.join(', ')}` : ''),
-  update_field: (o, c) => {
+  update_field: (o, c, i) => {
     const parts = [];
     if (o.label !== undefined) parts.push(`rename it to “${o.label}”`);
     if (o.options !== undefined) parts.push(`set its options to: ${o.options.join(', ')}`);
     if (o.required !== undefined) parts.push(o.required ? 'make it required' : 'make it optional');
-    return `On “${c.entity(o.entity)}”, field “${c.field(o.field)}”: ${parts.join('; ')}`;
+    return `On “${c.entity(o.entity)}”, field “${(i && i.field_label) || c.field(o.field)}”: ${parts.join('; ')}`;
   },
   change_field_type: (o, c) => `Change “${c.entity(o.entity)}” → “${c.field(o.field)}” to type ${o.type.replaceAll('_', ' ')}`
     + (o.options ? ` with options: ${o.options.join(', ')}` : ''),
@@ -970,7 +972,7 @@ function renderProposal(p) {
     fill(holder,
       el('h3', { text: p.operations.length ? 'Proposed changes' : 'No changes proposed' }, ' ', statusBadge),
       p.operations.length ? el('ul', null, p.operations.map(({ index, op, description }) => {
-        const text = OP_TEXT[op.op] ? OP_TEXT[op.op](op, resolve) : description;
+        const text = OP_TEXT[op.op] ? OP_TEXT[op.op](op, resolve, impactBy[index]) : description;
         const impact = impactBy[index] && IMPACT_TEXT[op.op] ? IMPACT_TEXT[op.op](impactBy[index]) : [];
         return el('li', null, text,
           impact.length ? el('div', { class: 'impact' }, impact.map(line => el('div', { text: '• ' + line }))) : null);

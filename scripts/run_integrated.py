@@ -28,7 +28,8 @@ def main():
     local = ROOT / ".local"
     local.mkdir(mode=0o700, exist_ok=True)
     server = None
-    if not os.getenv("OPERATIONS_DATABASE_URL"):
+    local_fallback = not os.getenv("OPERATIONS_DATABASE_URL")
+    if local_fallback:
         try:
             import pgserver
         except ImportError:
@@ -77,7 +78,9 @@ def main():
     import uvicorn
     print(f"Integrated OperationsNerd: http://127.0.0.1:{args.port}/app/", flush=True)
     print("Local signup invitation is configured; the default is local-demo.", flush=True)
-    print(f"Chat provider: {os.environ['LLM_PROVIDER']}. No existing Supabase database is used by the local fallback.", flush=True)
+    print(f"Chat provider: {os.environ['LLM_PROVIDER']}.", flush=True)
+    if local_fallback:
+        print("No existing Supabase database is used by the local fallback.", flush=True)
     try:
         uvicorn.run("main:app", host="127.0.0.1", port=args.port)
     finally:
