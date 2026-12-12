@@ -20,7 +20,7 @@ def main():
     import psycopg
     from psycopg import sql
     from urllib.parse import urlsplit, urlunsplit
-    with tempfile.TemporaryDirectory(prefix="opsnerd-verification-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix="opsnerd-", dir=tempfile.gettempdir()) as directory:
         server = pgserver.get_server(Path(directory) / "postgres", cleanup_mode="stop")
         admin_url = server.get_uri()
         names = ["operations_test_" + uuid4().hex[:16] for _ in range(2)]
