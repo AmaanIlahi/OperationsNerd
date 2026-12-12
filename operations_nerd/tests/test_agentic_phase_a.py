@@ -100,6 +100,15 @@ def test_signup_validation_and_duplicates():
     assert signup(new_client(), "DUP@Example.com").status_code == 409   # email is case-insensitive
 
 
+def test_nul_characters_are_rejected():
+    # PostgreSQL and bcrypt cannot take NUL; it must not surface as a 500.
+    assert signup(new_client(), "nu\x00l@example.com").status_code == 422
+    assert signup(new_client(), "nul@example.com", password="correct\x00horse").status_code == 422
+    c = logged_in_client("nul-business@example.com")
+    assert c.post("/api/businesses", json={"name": "Bad\x00Name"}).status_code == 422
+    assert c.get("/api/businesses").json() == []
+
+
 def test_login_logout_and_me():
     email = "login@example.com"
     assert signup(new_client(), email).status_code == 201
