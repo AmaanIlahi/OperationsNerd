@@ -32,6 +32,9 @@ def main():
         environment = dict(os.environ)
         for key in ("OPERATIONS_DATABASE_URL", "OPERATIONS_ADMIN_DATABASE_URL", "OPERATIONS_PG_BIN", "DATABASE_PATH", "APP_ENV"):
             environment.pop(key, None)
+        # The app calls load_dotenv() on import, which would put the variables
+        # removed above back from a developer's .env and override test settings.
+        environment["PYTHON_DOTENV_DISABLED"] = "1"
         environment.update({"PYTHONPATH": str(ROOT / "operations_nerd"), "LLM_PROVIDER": "stub",
             "OPERATIONS_BACKUP_DIR": str(Path(directory) / "backups"),
             "OPERATIONS_UMBRELLA_ENABLED": "0", "OPERATIONS_TEST_DATABASE_URL": admin_url,
