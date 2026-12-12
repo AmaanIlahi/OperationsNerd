@@ -46,7 +46,9 @@ def main():
                 "tests_integration.test_recovery", "tests_integration.test_support", "-v"],
             [sys.executable, "-m", "unittest", "tests_integration.test_hr", "-v"],
             [sys.executable, "-m", "unittest", "tests_integration.test_accounting",
-                "tests_integration.test_accounting_purchase_sale", "-v"],
+                "tests_integration.test_accounting_purchase_sale",
+                "tests_integration.test_accounting_cogs", "tests_integration.test_accounting_cogs_double_count",
+                "tests_integration.test_accounting_void_bill_inventory", "-v"],
         ]
         failed = []
         try:

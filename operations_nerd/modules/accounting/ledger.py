@@ -185,7 +185,7 @@ def average_purchase_cost(conn, inventory_account_id):
     return _half_up_div(int(row["total"]), int(row["units"]))
 
 
-def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request_key):
+def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request_key, confirm_existing_manual_cogs=False):
     """Record cost of goods sold for the goods on a posted invoice: debit COGS, credit Inventory.
 
     Each requested invoice line is costed at its own unit cost, or at the average purchase cost when none is given.
@@ -206,6 +206,18 @@ def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request
         raise Conflict("Cost of goods sold is already recorded for this invoice")
     cogs = account_role(conn, "cost_of_goods")
     inventory = account_role(conn, "inventory")
+    if not confirm_existing_manual_cogs:
+        # A hand-posted journal (debit COGS, credit Inventory) may already cost this sale. Posting this entry too would count it twice.
+        manual = conn.execute("""SELECT e.id FROM accounting.journal_entries e
+            WHERE e.source='manual' AND e.source_ref IS NULL AND e.reverses_id IS NULL AND e.entry_date>=%s
+              AND NOT EXISTS(SELECT 1 FROM accounting.journal_entries r WHERE r.reverses_id=e.id)
+              AND EXISTS(SELECT 1 FROM accounting.journal_lines l WHERE l.entry_id=e.id AND l.account_id=%s AND l.debit_minor>0)
+              AND EXISTS(SELECT 1 FROM accounting.journal_lines l WHERE l.entry_id=e.id AND l.account_id=%s AND l.credit_minor>0)
+            ORDER BY e.id""", (doc["issue_date"], cogs["id"], inventory["id"])).fetchall()
+        if manual:
+            ids = ", ".join(str(row["id"]) for row in manual)
+            raise Conflict(f"A manual cost of goods sold journal (entry {ids}) is already posted on or after this invoice date; "
+                           "posting this entry too could count the cost twice. Reverse it, or pass confirm_existing_manual_cogs=true if it is for another sale")
     invoice_lines = {row["line_no"]: row for row in conn.execute(
         "SELECT line_no,quantity FROM accounting.document_lines WHERE document_id=%s", (document_id,)).fetchall()}
     average = None

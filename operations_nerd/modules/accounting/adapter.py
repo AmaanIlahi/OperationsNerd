@@ -112,6 +112,7 @@ class CogsLine(BaseModel):
 class InvoiceCogs(DocumentPost):
     lines: Annotated[list[CogsLine], Field(min_length=1, max_length=500)]
     entry_date: date | None = None
+    confirm_existing_manual_cogs: StrictBool = False
 
 
 class Payment(DocumentPost):
