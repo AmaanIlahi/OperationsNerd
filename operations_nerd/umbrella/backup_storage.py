@@ -55,6 +55,7 @@ def download_archive(filename,directory):
     try:
         for name in (filename,filename[:-5]+'.json'):
             target=directory/name
+            # O_EXCL is deliberate: an existing local archive is never overwritten.
             fd=open_private(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_BINARY',0))
             paths.append(target)
             obj=client.get_object(Bucket=bucket,Key='archives/'+name)
