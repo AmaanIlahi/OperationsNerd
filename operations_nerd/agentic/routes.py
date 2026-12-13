@@ -98,6 +98,8 @@ def create_business(payload: CreateBusinessRequest, request: Request):
     name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Business name is required")
+    if "\x00" in name:
+        raise HTTPException(status_code=422, detail="Business name must not contain NUL characters")
 
     if payload.template is not None:
         template = template_store.get_template(payload.template)

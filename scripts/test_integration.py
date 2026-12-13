@@ -20,7 +20,7 @@ def main():
     import psycopg
     from psycopg import sql
     from urllib.parse import urlsplit, urlunsplit
-    with tempfile.TemporaryDirectory(prefix="opsnerd-verification-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix="opsnerd-", dir=tempfile.gettempdir()) as directory:
         server = pgserver.get_server(Path(directory) / "postgres", cleanup_mode="stop")
         admin_url = server.get_uri()
         names = ["operations_test_" + uuid4().hex[:16] for _ in range(2)]
@@ -32,6 +32,9 @@ def main():
         environment = dict(os.environ)
         for key in ("OPERATIONS_DATABASE_URL", "OPERATIONS_ADMIN_DATABASE_URL", "OPERATIONS_PG_BIN", "DATABASE_PATH", "APP_ENV"):
             environment.pop(key, None)
+        # The app calls load_dotenv() on import, which would put the variables
+        # removed above back from a developer's .env and override test settings.
+        environment["PYTHON_DOTENV_DISABLED"] = "1"
         environment.update({"PYTHONPATH": str(ROOT / "operations_nerd"), "LLM_PROVIDER": "stub",
             "OPERATIONS_BACKUP_DIR": str(Path(directory) / "backups"),
             "OPERATIONS_UMBRELLA_ENABLED": "0", "OPERATIONS_TEST_DATABASE_URL": admin_url,

@@ -29,7 +29,7 @@ def main():
     import psycopg
     from pgserver.postgres_server import PostgresServer
 
-    with tempfile.TemporaryDirectory(prefix='logistics-module-pg-', dir='/tmp') as directory:
+    with tempfile.TemporaryDirectory(prefix='logistics-pg-', dir=tempfile.gettempdir()) as directory:
         PostgresServer._lock = fasteners.InterProcessLock(str(Path(directory) / '.server.lock'))
         server = pgserver.get_server(Path(directory) / 'data', cleanup_mode='stop')
         previous = os.environ.get('LOGISTICS_MODULE_TEST_DATABASE_URL')
