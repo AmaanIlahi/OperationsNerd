@@ -1,4 +1,5 @@
 """Exact ledger/document rules for a single USD business database."""
+import re
 from datetime import date, datetime, timezone
 
 from psycopg.types.json import Jsonb
@@ -208,15 +209,17 @@ def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request
     inventory = account_role(conn, "inventory")
     if not confirm_existing_manual_cogs:
         # A hand-posted journal (debit COGS, credit Inventory) may already cost this sale. Posting this entry too would count it twice.
+        # An earlier-dated entry counts only when its memo names the invoice number; otherwise date is the only link.
         manual = conn.execute("""SELECT e.id FROM accounting.journal_entries e
-            WHERE e.source='manual' AND e.source_ref IS NULL AND e.reverses_id IS NULL AND e.entry_date>=%s
+            WHERE e.source='manual' AND e.source_ref IS NULL AND e.reverses_id IS NULL
+              AND (e.entry_date>=%s OR COALESCE(e.memo,'') ~* %s)
               AND NOT EXISTS(SELECT 1 FROM accounting.journal_entries r WHERE r.reverses_id=e.id)
               AND EXISTS(SELECT 1 FROM accounting.journal_lines l WHERE l.entry_id=e.id AND l.account_id=%s AND l.debit_minor>0)
               AND EXISTS(SELECT 1 FROM accounting.journal_lines l WHERE l.entry_id=e.id AND l.account_id=%s AND l.credit_minor>0)
-            ORDER BY e.id""", (doc["issue_date"], cogs["id"], inventory["id"])).fetchall()
+            ORDER BY e.id""", (doc["issue_date"], r"(^|[^A-Za-z0-9-])" + re.escape(doc["number"]) + r"($|[^A-Za-z0-9-])", cogs["id"], inventory["id"])).fetchall()
         if manual:
             ids = ", ".join(str(row["id"]) for row in manual)
-            raise Conflict(f"A manual cost of goods sold journal (entry {ids}) is already posted on or after this invoice date; "
+            raise Conflict(f"A manual cost of goods sold journal (entry {ids}) is already posted on or after this invoice date, or names this invoice in its memo; "
                            "posting this entry too could count the cost twice. Reverse it, or pass confirm_existing_manual_cogs=true if it is for another sale")
     invoice_lines = {row["line_no"]: row for row in conn.execute(
         "SELECT line_no,quantity FROM accounting.document_lines WHERE document_id=%s", (document_id,)).fetchall()}
