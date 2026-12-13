@@ -202,8 +202,12 @@ def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request
     numbers = [line["line_no"] for line in lines]
     if len(set(numbers)) != len(numbers):
         raise AccountingError("Each invoice line can be costed once")
-    if conn.execute("SELECT 1 FROM accounting.journal_entries WHERE source='manual' AND source_ref=%s",
-                    (f"cogs:{document_id}",)).fetchone():
+    # An explicit manual_cogs link blocks even with confirm_existing_manual_cogs: the caller linked that
+    # journal to this invoice, so it is for this sale, not another one.
+    # A reversed journal no longer records the cost: the sale can be costed again after the correction.
+    if conn.execute("""SELECT 1 FROM accounting.journal_entries e WHERE e.source='manual' AND e.source_ref IN (%s,%s)
+            AND NOT EXISTS (SELECT 1 FROM accounting.journal_entries r WHERE r.reverses_id=e.id)""",
+                    (f"cogs:{document_id}", f"manual_cogs:{document_id}")).fetchone():
         raise Conflict("Cost of goods sold is already recorded for this invoice")
     cogs = account_role(conn, "cost_of_goods")
     inventory = account_role(conn, "inventory")
@@ -216,7 +220,7 @@ def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request
               AND NOT EXISTS(SELECT 1 FROM accounting.journal_entries r WHERE r.reverses_id=e.id)
               AND EXISTS(SELECT 1 FROM accounting.journal_lines l WHERE l.entry_id=e.id AND l.account_id=%s AND l.debit_minor>0)
               AND EXISTS(SELECT 1 FROM accounting.journal_lines l WHERE l.entry_id=e.id AND l.account_id=%s AND l.credit_minor>0)
-            ORDER BY e.id""", (doc["issue_date"], r"(^|[^A-Za-z0-9-])" + re.escape(doc["number"]) + r"($|[^A-Za-z0-9-])", cogs["id"], inventory["id"])).fetchall()
+            ORDER BY e.id""", (doc["issue_date"], r"(^|[^A-Za-z0-9-])" + re.escape(doc["number"]) + r"($|[^A-Za-z0-9.-]|\.(?![0-9]))", cogs["id"], inventory["id"])).fetchall()
         if manual:
             ids = ", ".join(str(row["id"]) for row in manual)
             raise Conflict(f"A manual cost of goods sold journal (entry {ids}) is already posted on or after this invoice date, or names this invoice in its memo; "
@@ -253,6 +257,31 @@ def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request
                        {"account_id": inventory["id"], "fund_id": doc["fund_id"], "credit_minor": total}])
 
 
+def post_manual_cogs(conn, *, invoice_id, actor_id, request_key, entry_date, memo, lines, currency="USD"):
+    """Post a hand-entered cost of goods journal explicitly linked to an invoice, stamped manual_cogs:<id>.
+
+    The link replaces the memo-and-date heuristic with an exact marker: automatic COGS refuses the invoice
+    afterwards, and a second linked journal is refused here."""
+    doc = one(conn, "SELECT * FROM accounting.documents WHERE id=%s AND kind='invoice'", (invoice_id,), "Invoice")
+    if doc["status"] not in ("posted", "paid"):
+        raise Conflict("A linked cost of goods journal needs a posted invoice")
+    when = day(entry_date)
+    if when < doc["issue_date"]:
+        raise AccountingError("Cost of goods sold cannot predate the invoice")
+    cogs = account_role(conn, "cost_of_goods")
+    inventory = account_role(conn, "inventory")
+    debits_cogs = any(line["account_id"] == cogs["id"] and amount(line.get("debit_minor", 0), zero=True) > 0 for line in lines)
+    credits_inventory = any(line["account_id"] == inventory["id"] and amount(line.get("credit_minor", 0), zero=True) > 0 for line in lines)
+    if not (debits_cogs and credits_inventory):
+        raise AccountingError("A journal linked to an invoice must debit cost of goods sold and credit inventory")
+    if conn.execute("""SELECT 1 FROM accounting.journal_entries e WHERE e.source='manual' AND e.source_ref IN (%s,%s)
+            AND NOT EXISTS (SELECT 1 FROM accounting.journal_entries r WHERE r.reverses_id=e.id)""",
+                    (f"cogs:{invoice_id}", f"manual_cogs:{invoice_id}")).fetchone():
+        raise Conflict("Cost of goods sold is already recorded for this invoice")
+    return post(conn, actor_id=actor_id, request_key=request_key, entry_date=when, memo=memo, lines=lines,
+                source="manual", source_ref=f"manual_cogs:{invoice_id}", currency=currency)
+
+
 def pay_document(conn, *, kind, document_id, amount_minor, cash_account_id, payment_date, reference, actor_id, request_key):
     row = one(conn, "SELECT * FROM accounting.documents WHERE id=%s AND kind=%s FOR UPDATE", (document_id, kind), "Document")
     paid = conn.execute("SELECT COALESCE(sum(amount_minor),0) AS paid FROM accounting.payments WHERE document_id=%s", (document_id,)).fetchone()["paid"]
@@ -286,9 +315,13 @@ def void_document(conn, *, kind, document_id, entry_date, reason, actor_id, requ
         raise Conflict("Document is already void")
     if conn.execute("SELECT 1 FROM accounting.payments WHERE document_id=%s", (document_id,)).fetchone():
         raise Conflict("A paid document needs a refund or credit workflow; voiding is unavailable")
-    cogs_entry = conn.execute("SELECT id,entry_date FROM accounting.journal_entries WHERE source='manual' AND source_ref=%s",
-                              (f"cogs:{document_id}",)).fetchone() if kind == "invoice" else None
-    if cogs_entry and not conn.execute("SELECT 1 FROM accounting.journal_entries WHERE reverses_id=%s", (cogs_entry["id"],)).fetchone():
+    # Voiding an invoice reverses its cost of goods either way it was recorded: the automatic entry (cogs:<id>)
+    # or a journal linked to the invoice by hand (manual_cogs:<id>).
+    cogs_entries = conn.execute("""SELECT e.id,e.entry_date FROM accounting.journal_entries e
+            WHERE e.source='manual' AND e.source_ref IN (%s,%s)
+              AND NOT EXISTS (SELECT 1 FROM accounting.journal_entries r WHERE r.reverses_id=e.id)
+            ORDER BY e.id""", (f"cogs:{document_id}", f"manual_cogs:{document_id}")).fetchall() if kind == "invoice" else []
+    for cogs_entry in cogs_entries:
         reverse(conn, entry_id=cogs_entry["id"], entry_date=max(day(entry_date), cogs_entry["entry_date"]), reason=f"Void invoice {row['number']}: {reason}",
                 actor_id=actor_id, request_key=request_key)
     if kind == "bill" and row["posted_entry_id"] is not None:

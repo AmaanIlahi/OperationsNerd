@@ -69,6 +69,7 @@ BusinessModules.register('accounting', {
     }
     function journalForm() {
       const entryDate = block(date('Entry date')), memo = block(text('Memo')), list = el('div'), rows = [];
+      const linked = block(select('Linked invoice (manual cost of goods only)', (w.invoices || []).map(i => [i.id, i.number]), true));
       function addLine() {
         const row = {account: block(select('Account', accountOptions(active))), fund: block(select('Fund', fundOptions(funds), true)),
           debit: block(field('Debit', 'money', {optional: true})), credit: block(field('Credit', 'money', {optional: true}))};
@@ -80,11 +81,13 @@ BusinessModules.register('accounting', {
       addLine(); addLine();
       return action('Post journal entry', 'post_journal_entry', () => {
         if (rows.length < 2) throw new Error('A journal entry needs at least two lines.');
-        return {entry_date: entryDate.control.value, memo: memo.control.value.trim(), currency: 'USD', lines: rows.map(row => {
+        const body = {entry_date: entryDate.control.value, memo: memo.control.value.trim(), currency: 'USD', lines: rows.map(row => {
           const line = {account_id: Number(row.account.control.value), debit_minor: row.debit.control.value ? h.minor(row.debit.control.value) : 0, credit_minor: row.credit.control.value ? h.minor(row.credit.control.value) : 0};
           if (row.fund.control.value) line.fund_id = Number(row.fund.control.value); return line;
         })};
-      }, el('div', null, el('div', {class: 'logistics-form-grid'}, entryDate.node, memo.node), list,
+        if (linked.control.value) body.invoice_id = Number(linked.control.value);
+        return body;
+      }, el('div', null, el('div', {class: 'logistics-form-grid'}, entryDate.node, memo.node, linked.node), list,
         el('div', {class: 'logistics-actions'}, el('button', {type: 'button', text: 'Add journal line', onclick: addLine}))), 'Enter balanced debits and credits. Each fund must balance independently.');
     }
     const journal = () => el('div', null,

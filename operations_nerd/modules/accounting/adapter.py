@@ -73,6 +73,8 @@ class Journal(Input):
     memo: Text
     currency: Literal["USD"] = "USD"
     lines: Annotated[list[JournalLine], Field(min_length=2, max_length=500)]
+    # Link a hand-entered cost of goods journal to its invoice; the entry is stamped manual_cogs:<id>.
+    invoice_id: Positive | None = None
 
 
 class Reversal(Input):
@@ -395,6 +397,9 @@ def invoke(account_id, business_id, bindings, operation, payload):
                 return dict(tx.execute("INSERT INTO accounting.funds(code,name,restriction_type,purpose) VALUES(%s,%s,%s,%s) RETURNING *",
                     (values["code"], values["name"], values["restriction_type"], values["purpose"])).fetchone())
             if operation == "post_journal_entry":
+                invoice_id = values.pop("invoice_id", None)
+                if invoice_id is not None:
+                    return ledger.post_manual_cogs(tx, actor_id=account_id, request_key=key, invoice_id=invoice_id, **values)
                 return ledger.post(tx, actor_id=account_id, request_key=key, **values)
             if operation == "reverse_entry":
                 return ledger.reverse(tx, actor_id=account_id, request_key=key, **values)
@@ -483,6 +488,8 @@ def invoke(account_id, business_id, bindings, operation, payload):
                     adjustment_equity_account_id=values.get("adjustment_equity_account_id"),
                     fund_id=values.get("fund_id"))
             if operation == "post_journal_entry_with_auto_reverse":
+                if values.get("invoice_id") is not None:
+                    raise AccountingError("An auto-reversing journal cannot be linked to an invoice")
                 return basics.post_journal_entry_with_auto_reverse(tx, actor_id=account_id, request_key=key,
                     entry_date=values["entry_date"], memo=values["memo"], lines=values["lines"],
                     auto_reverse_on=values["auto_reverse_on"])
