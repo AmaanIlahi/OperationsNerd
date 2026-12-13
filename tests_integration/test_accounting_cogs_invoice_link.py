@@ -94,6 +94,23 @@ class CogsInvoiceLinkTests(InvoiceCogsTests):
         self.cogs(inv, [{"line_no": 1}], expected=409)
 
 
+    def test_voiding_the_invoice_reverses_the_linked_journal(self):
+        inv = self.ready()
+        entry = self.manual("Cost of the sale", invoice=inv)
+        self.accounting("void_invoice", {"document_id": inv["id"], "entry_date": sc.COGS_DATE.isoformat(),
+                                         "reason": "Sale cancelled"})
+        reversals = self.sql("SELECT count(*) FROM accounting.journal_entries WHERE reverses_id=%s", entry["id"])
+        self.assertEqual(reversals, 1)
+
+    def test_reversing_the_linked_journal_frees_the_invoice_for_automatic_cogs(self):
+        inv = self.ready()
+        entry = self.manual("Cost of the sale", invoice=inv)
+        self.accounting("reverse_entry", {"entry_id": entry["id"], "entry_date": sc.COGS_DATE.isoformat(),
+                                          "reason": "Use automatic COGS"})
+        posted = self.cogs(inv, [{"line_no": 1, "unit_cost_minor": 100}])
+        self.assertEqual(posted["total_minor"], 1000)
+
+
 # Only these tests belong here; the inherited COGS tests already run in test_accounting_cogs.
 for _name in [n for n in dir(InvoiceCogsTests) if n.startswith("test_") and n not in CogsInvoiceLinkTests.__dict__]:
     setattr(CogsInvoiceLinkTests, _name, None)
