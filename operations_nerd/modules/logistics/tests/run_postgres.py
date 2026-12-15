@@ -13,7 +13,7 @@ import unittest
 def _run_suite():
     suite = unittest.TestSuite()
     for name in ('test_database', 'test_purchasing', 'test_stock', 'test_stock_expiry', 'test_stock_races',
-                 'test_stock_raw', 'test_stock_commands', 'test_host_seams'):
+                 'test_stock_raw', 'test_stock_commands', 'test_stock_adjustments', 'test_host_seams'):
         suite.addTests(unittest.defaultTestLoader.loadTestsFromName(f'{__package__}.{name}'))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() and result.testsRun else 1

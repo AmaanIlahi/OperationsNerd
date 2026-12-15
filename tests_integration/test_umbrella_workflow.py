@@ -24,6 +24,7 @@ from tests_integration.local_postgres import LocalDatabaseFixture
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ROOT = ROOT / "operations_nerd"
+LOGISTICS_MIGRATIONS = len(list((APP_ROOT / "modules" / "logistics" / "migrations").glob("*.sql")))
 ADMIN_URL = os.environ.get("OPERATIONS_TEST_DATABASE_URL")
 
 
@@ -312,7 +313,7 @@ class UmbrellaHTTPTests(unittest.TestCase):
             self.response(self.owner.post(approve_path, json={}), 503)
         self.assertEqual(self.fixture.scalar(self.bid,
             "SELECT status FROM core.nerd_installations WHERE nerd_id='logistics'"), "failed")
-        self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM logistics.schema_migrations"), 3)
+        self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM logistics.schema_migrations"), LOGISTICS_MIGRATIONS)
         self.response(self.owner.get(self.base + "/logistics/workspace"), 409)
         businesses = self.response(self.owner.get("/api/businesses"))
         self.assertEqual({business["id"] for business in businesses}, {self.bid, self.gym["id"]})
@@ -320,7 +321,7 @@ class UmbrellaHTTPTests(unittest.TestCase):
         self.assertEqual(result["status"], "enabled")
         self.assertEqual(self.fixture.scalar(self.bid,
             "SELECT status FROM core.nerd_proposals WHERE id=%s", (proposed["id"],)), "approved")
-        self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM logistics.schema_migrations"), 3)
+        self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM logistics.schema_migrations"), LOGISTICS_MIGRATIONS)
         self.reference(self.workspace(), "item", "Toy Robot")
         self.assertEqual(self.fixture.core_snapshot(self.gym["id"]), gym_before)
 
