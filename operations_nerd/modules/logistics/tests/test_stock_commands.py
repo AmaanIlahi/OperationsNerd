@@ -151,19 +151,17 @@ class StockCommandTests(PostgresCase):
         stock.dispatch(self.conn,sid,"Carrier",self.key("dispatch"),TODAY,tracking_ref="T-SENT")
         return sid
 
-    @unittest.expectedFailure
     def test_recall_rejects_a_lot_id_that_is_not_a_positive_integer(self):
-        """FINDING (test_lots:599): recall() does not check lot_id. "1" is cast by PostgreSQL and returns
-        lot 1, True raises psycopg's UndefinedFunction, 0 raises NotFound. The original rejected all three."""
+        """FINDING (test_lots:599), fixed here: recall() did not check lot_id. "1" was cast by PostgreSQL and
+        returned lot 1, True raised psycopg's UndefinedFunction, 0 raised NotFound. The original rejected all three."""
         stock.track_lots(self.conn,self.food,"track")
         stock.receive(self.conn,self.food,1,"PO","receive",lot_number="A")
         for lot_id in ("1",True,0):
             with self.assertRaises(ValidationError,msg=repr(lot_id)):
                 stock.recall(self.conn,lot_id)
 
-    @unittest.expectedFailure
     def test_tracking_event_detail_cannot_be_blank(self):
-        """FINDING (test_shipments:528): record_tracking_event() stores a blank detail. The original
+        """FINDING (test_shipments:528), fixed here: record_tracking_event() stored a blank detail. The original
         rejected it (detail is optional, but when given it must be nonempty text)."""
         stock.receive(self.conn,self.item,1,"PO","receive")
         sid=self.dispatched(stock.reserve(self.conn,self.item,1,"order","reserve")["reservation_id"])

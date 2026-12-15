@@ -546,6 +546,7 @@ def record_tracking_event(conn, shipment_id, event, occurred_at, idempotency_key
             raise ValueError()
     except (AttributeError, TypeError, ValueError):
         raise ValidationError("occurred_at requires an ISO timestamp with timezone") from None
+    if detail is not None: _text("detail", detail)
     def work(c):
         if not _row(c, "SELECT 1 FROM logistics.shipment_dispatches WHERE shipment_id=%s", (shipment_id,)):
             raise Conflict("shipment has not been dispatched")
@@ -589,6 +590,7 @@ def lots(conn, item_id, as_of=None):
 
 
 def recall(conn, lot_id):
+    _int("lot_id", lot_id)
     l = _lot(conn, lot_id)
     return {"lot_id": lot_id, "item_id": l["item_id"], "lot_number": l["lot_number"],
             "on_hand": l["on_hand"], "on_hold": l["on_hold"],
