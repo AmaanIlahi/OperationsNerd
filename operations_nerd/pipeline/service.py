@@ -99,8 +99,28 @@ def process_event(conn, pack: Pack, event_id: int) -> dict:
     extraction_schema = _build_extraction_schema(schema.extract_fields, usable_action_types)
     raw_extraction = call_llm(extraction_prompt, response_schema=extraction_schema)
 
-    parsed = json.loads(raw_extraction)
-    action_type = parsed["action_type"]
+    # A model that ignores the response schema must not turn into a 500 for
+    # the person who pasted an email in. Every failure below is a condition
+    # this pack cannot currently handle, which is what PipelineError means.
+    try:
+        parsed = json.loads(raw_extraction)
+    except (TypeError, json.JSONDecodeError) as e:
+        raise PipelineError(
+            f"The model returned extraction output that is not valid JSON ({e}). "
+            "Nothing was saved for this event."
+        ) from e
+    if not isinstance(parsed, dict):
+        raise PipelineError(
+            f"The model returned {type(parsed).__name__} instead of an object for extraction. "
+            "Nothing was saved for this event."
+        )
+
+    action_type = parsed.get("action_type")
+    if action_type not in usable_action_types:
+        raise PipelineError(
+            f"The model chose action_type {action_type!r}, which is not one of the action types "
+            f"this pack can act on: {usable_action_types}. Nothing was saved for this event."
+        )
 
     d.mark_event_processed(conn, event_id, parsed_data=parsed)
 

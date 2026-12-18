@@ -20,6 +20,13 @@ class ApprovalError(Exception):
     pass
 
 
+class ApprovalNotFound(ApprovalError):
+    """The drafted action does not exist. Separate from ApprovalError so the
+    API can answer 404 for a missing id and 409 for a real action in the
+    wrong state, instead of calling both a conflict."""
+    pass
+
+
 def _simulated_send(action: dict):
     """Dummy send for this POC. No real delivery, this is confirmed scope.
     Logs at INFO so sends are visible in uvicorn's structured logs."""
@@ -32,7 +39,7 @@ def _simulated_send(action: dict):
 def approve_and_send(conn, action_id: int) -> dict:
     action = d.get_drafted_action(conn, action_id)
     if not action:
-        raise ApprovalError(f"No drafted action with id {action_id}")
+        raise ApprovalNotFound(f"No drafted action with id {action_id}")
     if action["status"] != "pending_approval":
         raise ApprovalError(
             f"Drafted action {action_id} is not pending approval (current status: {action['status']})"
@@ -49,7 +56,7 @@ def approve_and_send(conn, action_id: int) -> dict:
 def reject_action(conn, action_id: int) -> dict:
     action = d.get_drafted_action(conn, action_id)
     if not action:
-        raise ApprovalError(f"No drafted action with id {action_id}")
+        raise ApprovalNotFound(f"No drafted action with id {action_id}")
     if action["status"] != "pending_approval":
         raise ApprovalError(
             f"Drafted action {action_id} is not pending approval (current status: {action['status']})"
