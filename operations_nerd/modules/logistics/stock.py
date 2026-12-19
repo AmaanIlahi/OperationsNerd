@@ -613,3 +613,104 @@ def usable_available(conn, item_id, as_of, location_id=None):
         raise ValidationError("as_of is required for usable lot stock")
     locations = [location_id] if location_id is not None else [r["location_id"] for r in conn.execute("SELECT location_id FROM logistics.stock_resources WHERE item_id=%s ORDER BY location_id", (item_id,)).fetchall()]
     return sum(max(0, row["available"]) for loc in locations for row in _usable_lots(conn, item_id, loc, as_of))
+
+
+# Count corrections and write-offs (forward migration 202612150001).
+
+WRITE_OFF_REASONS = ("damaged", "lost", "expired", "other")
+
+
+def _nonnegative(name, value):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValidationError(f"{name} must be a nonnegative integer")
+    return value
+
+
+def _adjustment_lot(c, item_id, lot_id):
+    """Check lot_id against the item's lot tracking; call with the item lock held."""
+    if _tracked(c, item_id) != (lot_id is not None):
+        raise ValidationError("lot_id is required exactly when an item is lot-tracked")
+    if lot_id is not None:
+        row = _row(c, "SELECT item_id FROM logistics.stock_lots WHERE id=%s", (lot_id,))
+        if row is None:
+            raise NotFound("lot not found")
+        if row["item_id"] != item_id:
+            raise ValidationError("lot does not belong to this item")
+
+
+def _position(c, item_id, location_id, lot_id):
+    """On hand and still-reserved quantity at a location, for the lot or the whole item."""
+    row = _row(c, "SELECT hand,held FROM logistics.adjustment_position(%s,%s,%s)", (item_id, location_id, lot_id))
+    return row["hand"], row["held"]
+
+
+def _adjustment(c, *, kind, item_id, location_id, lot_id, recorded, change, reason, key,
+                counted=None, note=None):
+    aid = _id(c, """INSERT INTO logistics.stock_adjustments
+        (kind,item_id,location_id,lot_id,recorded,counted,quantity,reason,note,request_key)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (kind, item_id, location_id, lot_id, recorded, counted, change, reason, note, key))
+    mid = None
+    if change:
+        mid = _id(c, """INSERT INTO logistics.stock_movements
+            (item_id,location_id,quantity,movement_type,source_ref,request_key,lot_id,adjustment_id)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (item_id, location_id, change, "adjustment" if kind == "count" else "write_off",
+             f"{kind}:{aid}", key, lot_id, aid))
+    return aid, mid
+
+
+def count_stock(conn, item_id, counted, reason, idempotency_key, *, location_id=None, lot_id=None):
+    """Record a physical count; one adjustment movement books any difference.
+
+    A count that matches the ledger is still recorded, with no movement. Refused
+    when the count is below what active reservations hold there (lot and
+    location): release or ship those first.
+    """
+    _int("item_id", item_id); _nonnegative("counted", counted); _text("reason", reason)
+    if lot_id is not None:
+        _int("lot_id", lot_id)
+    payload = dict(item_id=item_id, counted=counted, reason=reason, location_id=location_id, lot_id=lot_id)
+    def work(c):
+        loc = _location(c, location_id)
+        _lock_resources(c, [(item_id, loc)])
+        _adjustment_lot(c, item_id, lot_id)
+        hand, held = _position(c, item_id, loc, lot_id)
+        if counted < held:
+            raise InsufficientStock("count is below the quantity reserved there")
+        change = counted - hand
+        aid, mid = _adjustment(c, kind="count", item_id=item_id, location_id=loc, lot_id=lot_id,
+                               recorded=hand, change=change, reason=reason, key=idempotency_key,
+                               counted=counted)
+        return dict(adjustment_id=aid, movement_id=mid, item_id=item_id, location_id=loc, lot_id=lot_id,
+                    counted=counted, recorded=hand, difference=change, reserved=held, reason=reason)
+    return run_command(conn, "stock.count_stock", idempotency_key, payload, work)
+
+
+def write_off(conn, item_id, quantity, reason, idempotency_key, *, location_id=None, lot_id=None, note=None):
+    """Remove damaged, lost or expired stock. Only unreserved stock can go.
+
+    Held and expired lots can be written off; their reserved units cannot.
+    """
+    _int("item_id", item_id); _int("quantity", quantity)
+    if not isinstance(reason, str) or reason not in WRITE_OFF_REASONS:
+        raise ValidationError("reason must be one of: " + ", ".join(WRITE_OFF_REASONS))
+    if note is not None:
+        _text("note", note)
+    if lot_id is not None:
+        _int("lot_id", lot_id)
+    payload = dict(item_id=item_id, quantity=quantity, reason=reason, note=note,
+                   location_id=location_id, lot_id=lot_id)
+    def work(c):
+        loc = _location(c, location_id)
+        _lock_resources(c, [(item_id, loc)])
+        _adjustment_lot(c, item_id, lot_id)
+        hand, held = _position(c, item_id, loc, lot_id)
+        if quantity > hand - held:
+            raise InsufficientStock("write-off exceeds unreserved stock there")
+        aid, mid = _adjustment(c, kind="write_off", item_id=item_id, location_id=loc, lot_id=lot_id,
+                               recorded=hand, change=-quantity, reason=reason, key=idempotency_key,
+                               note=note)
+        return dict(adjustment_id=aid, movement_id=mid, item_id=item_id, location_id=loc, lot_id=lot_id,
+                    written_off=quantity, reason=reason, note=note, on_hand=hand - quantity, reserved=held)
+    return run_command(conn, "stock.write_off", idempotency_key, payload, work)

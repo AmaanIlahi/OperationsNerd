@@ -15,7 +15,7 @@ class HostSeamTests(PostgresCase):
         for name, expected in SOURCE_CHECKSUMS.items():
             self.assertEqual(hashlib.sha256((MIGRATIONS/name).read_bytes()).hexdigest(), expected)
         self.assertEqual(initialize_database(self.conn, 'test-business'), [])
-        self.assertEqual(self.conn.execute('SELECT count(*) AS n FROM logistics.schema_migrations').fetchone()['n'], 3)
+        self.assertEqual(self.conn.execute('SELECT count(*) AS n FROM logistics.schema_migrations').fetchone()['n'], len(list(MIGRATIONS.glob('*.sql'))))
         with self.assertRaises(AuthorizationError):
             initialize_database(self.conn, 'different-business')
 

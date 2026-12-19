@@ -92,7 +92,7 @@ class RecoveryTests(flow.UmbrellaHTTPTests):
                     self.assertEqual(snapshot,before)
                     self.assertEqual(conn.execute('SELECT business_key FROM logistics.database_identity').fetchone()[0],f'business:{self.bid}')
                     old_count=conn.execute('SELECT count(*) FROM logistics.schema_migrations').fetchone()[0]
-                    self.assertEqual(old_count,3)
+                    self.assertEqual(old_count,flow.LOGISTICS_MIGRATIONS)
                 self.assertEqual(self.fixture.core_snapshot(self.bid),before)
             finally:
                 with psycopg.connect(self.fixture.admin_url,autocommit=True) as admin:
