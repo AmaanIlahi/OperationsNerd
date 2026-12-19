@@ -286,20 +286,27 @@ def list_drafted_actions(conn, business_id: int) -> list[dict]:
     return [_row_to_dict(r, json_fields=("payload",)) for r in rows]
 
 
-def set_action_status(conn, action_id: int, status: str, decided_at: bool = False):
+def set_action_status(conn, action_id: int, status: str, decided_at: bool = False,
+                      expected_status: str = None) -> int:
     # decided_at is set only when a human actually made a decision
     # (approve_and_send). Auto-approval passes decided_at=False so the column
     # keeps its semantic: "when did a person decide on this action".
-    if decided_at:
-        conn.execute(
-            "UPDATE drafted_actions SET status = ?, decided_at = datetime('now') WHERE id = ?",
-            (status, action_id),
-        )
-    else:
-        conn.execute(
-            "UPDATE drafted_actions SET status = ? WHERE id = ?",
-            (status, action_id),
-        )
+    #
+    # expected_status makes the update a claim: the row only changes if it is
+    # still in that status, and the returned rowcount says whether this
+    # caller won. Deciding an action claims it from 'pending_approval' this
+    # way, so two concurrent decisions cannot both proceed -- checking the
+    # status with a SELECT first would let both pass before either commits.
+    assignments = "status = ?, decided_at = datetime('now')" if decided_at else "status = ?"
+    where = "id = ?"
+    params = [status, action_id]
+    if expected_status is not None:
+        where += " AND status = ?"
+        params.append(expected_status)
+    cur = conn.execute(
+        f"UPDATE drafted_actions SET {assignments} WHERE {where}", params
+    )
+    return cur.rowcount
 
 
 # ---------- approval_policies ----------
