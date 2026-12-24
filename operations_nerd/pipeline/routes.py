@@ -31,6 +31,11 @@ def create_event(payload: CreateEventRequest):
         if not business:
             raise HTTPException(status_code=404, detail=f"No business with id {payload.business_id}")
 
+        # An empty paste is a mistake, not an event. Reject it before the
+        # pipeline spends a model call and leaves a junk draft in the queue.
+        if not payload.raw_content.strip():
+            raise HTTPException(status_code=422, detail="raw_content is empty: paste the inbound message text")
+
         try:
             pack = load_pack(business["industry_pack"])
         except PackLoadError as e:
