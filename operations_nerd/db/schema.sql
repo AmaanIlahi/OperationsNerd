@@ -193,3 +193,19 @@ CREATE INDEX IF NOT EXISTS idx_drafted_actions_event ON drafted_actions(event_id
 CREATE INDEX IF NOT EXISTS idx_events_contact ON events(contact_id);
 CREATE INDEX IF NOT EXISTS idx_spec_versions_business ON spec_versions(business_id, version);
 CREATE INDEX IF NOT EXISTS idx_proposals_business ON proposals(business_id);
+
+-- Append-only history of what happened to a record: who created it, who changed
+-- which fields, who deleted it. Kept when the record itself is deleted, so the
+-- trail survives it, and not foreign-keyed to entities for that reason.
+CREATE TABLE IF NOT EXISTS record_events (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    business_id      INTEGER NOT NULL REFERENCES businesses(id),
+    entity_type      TEXT NOT NULL,
+    record_id        INTEGER NOT NULL,
+    action           TEXT NOT NULL,                   -- created | updated | deleted
+    actor_account_id INTEGER,
+    changed_json     TEXT NOT NULL DEFAULT '[]',      -- field and link keys this write touched
+    at               TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_record_events_record ON record_events (entity_type, record_id, id);

@@ -16,6 +16,8 @@ records that no longer fit the spec are returned as they are, with the
 offending field keys listed in `invalid_fields`.
 """
 
+import json
+
 from agentic import store
 from agentic.values import coerce_value, is_empty
 from db import db as d
@@ -197,6 +199,18 @@ def _begin_write(conn):
         conn.execute("BEGIN IMMEDIATE")
 
 
+
+def _record_event(conn, business_id: int, entity_key: str, record_id: int,
+                  action: str, actor_account_id: int | None, changed=None) -> None:
+    """Append one row to a record's history. Same transaction as the write it
+    describes, so a write that rolls back leaves no event behind."""
+    conn.execute(
+        "INSERT INTO record_events (business_id, entity_type, record_id, action, actor_account_id, changed_json)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (business_id, entity_key, record_id, action, actor_account_id, json.dumps(sorted(changed or []))),
+    )
+
+
 def create_record(account_id: int, business_id: int, entity_key: str, values: dict) -> dict:
     with d.get_conn() as conn:
         _begin_write(conn)
@@ -206,6 +220,7 @@ def create_record(account_id: int, business_id: int, entity_key: str, values: di
             raise RecordError(422, errors)
         record_id = d.create_entity(conn, business_id, entity_key)
         _write(conn, entity_key, record_id, cleaned)
+        _record_event(conn, business_id, entity_key, record_id, "created", account_id, cleaned)
         record = d.get_entity(conn, record_id)
         return _view(entity, record, _link_views(conn, business_id, spec, entity, [record])[0])
 
@@ -220,7 +235,11 @@ def update_record(account_id: int, business_id: int, entity_key: str, record_id:
         )
         if errors:
             raise RecordError(422, errors)
+        before = record["attributes"]
         _write(conn, entity_key, record_id, cleaned)
+        changed = [key for key, value in cleaned.items() if before.get(key) != value]
+        if changed:
+            _record_event(conn, business_id, entity_key, record_id, "updated", account_id, changed)
         record = d.get_entity(conn, record_id)
         return _view(entity, record, _link_views(conn, business_id, spec, entity, [record])[0])
 
@@ -302,7 +321,49 @@ def delete_record(account_id: int, business_id: int, entity_key: str, record_id:
                 "message": "This record is still linked from other records; remove those links first",
                 "linked_by": blockers,
             })
+        _record_event(conn, business_id, entity_key, record_id, "deleted", account_id)
         conn.execute("DELETE FROM entity_attributes WHERE entity_type = ? AND entity_id = ?",
                      (entity_key, record_id))
         conn.execute("DELETE FROM entities WHERE id = ?", (record_id,))
     return {"deleted": True, "id": record_id, "entity": entity_key}
+
+
+def record_history(account_id: int, business_id: int, entity_key: str, record_id: int) -> dict:
+    """What happened to one record, oldest first, with field labels.
+
+    The record itself may be gone; its history is not, so this answers for a
+    deleted record too, which is the case an audit trail exists for.
+    """
+    with d.get_conn() as conn:
+        spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
+        rows = conn.execute(
+            "SELECT id, action, actor_account_id, changed_json, at FROM record_events"
+            " WHERE business_id = ? AND entity_type = ? AND record_id = ? ORDER BY id",
+            (business_id, entity_key, record_id),
+        ).fetchall()
+
+    labels = {f["key"]: f["label"] for f in entity["fields"]}
+    labels.update({l["key"]: l["label"] for l in spec["links"]})
+    events = [{
+        "id": row["id"],
+        "action": row["action"],
+        "actor_account_id": row["actor_account_id"],
+        "changed": [{"key": key, "label": labels.get(key, key)} for key in json.loads(row["changed_json"])],
+        "at": row["at"],
+    } for row in rows]
+    return {
+        "entity": entity_key,
+        "record_id": record_id,
+        "exists": _record_exists(business_id, entity_key, record_id),
+        "deleted": bool(events) and events[-1]["action"] == "deleted",
+        "events": events,
+    }
+
+
+def _record_exists(business_id: int, entity_key: str, record_id: int) -> bool:
+    with d.get_conn() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM entities WHERE id = ? AND business_id = ? AND entity_type = ?",
+            (record_id, business_id, entity_key),
+        ).fetchone()
+    return row is not None

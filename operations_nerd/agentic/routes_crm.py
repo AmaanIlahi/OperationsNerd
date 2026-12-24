@@ -125,6 +125,12 @@ def delete_record(business_id: int, entity_key: str, record_id: int, request: Re
     return _run(records.delete_record, account["id"], business_id, entity_key, record_id)
 
 
+@router.get("/businesses/{business_id}/records/{entity_key}/{record_id}/history")
+def record_history(business_id: int, entity_key: str, record_id: int, request: Request):
+    account = auth.current_account(request)
+    return _run(records.record_history, account["id"], business_id, entity_key, record_id)
+
+
 @router.patch("/businesses/{business_id}/records/{entity_key}/{record_id}")
 def update_record(business_id: int, entity_key: str, record_id: int, payload: RecordValues,
                   request: Request):
