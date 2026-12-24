@@ -5,3 +5,5 @@ uvicorn
 httpx
 google-genai
 python-dotenv
+bcrypt
+a2wsgi
