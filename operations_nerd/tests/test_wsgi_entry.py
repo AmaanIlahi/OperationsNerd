@@ -179,9 +179,23 @@ def test_login_sweeps_expired_sessions():
 
 
 def test_oversized_body_is_refused_through_wsgi():
+    # A body the server refuses must not be so large that abandoning it resets the
+    # connection. With a 2 MB body the server answers 413 and closes while the client
+    # is still writing; the unread bytes make the kernel send RST, and the client
+    # loses the 413 about one run in five (measured: 3 failures in 15 runs on main).
+    # Lower the cap for this one request so the whole body is already in the server's
+    # read buffer when the refusal is written, and keep the assertion the same.
     c = Client()
-    status, _, _ = c.call("POST", "/api/auth/signup", {"email": "big@example.com", "password": "x" * 2_000_000,
-                                                       "invite_code": "let-me-in"})
+    previous = os.environ.get("MAX_BODY_BYTES")
+    os.environ["MAX_BODY_BYTES"] = "1024"
+    try:
+        status, _, _ = c.call("POST", "/api/auth/signup", {"email": "big@example.com", "password": "x" * 4000,
+                                                          "invite_code": "let-me-in"})
+    finally:
+        if previous is None:
+            del os.environ["MAX_BODY_BYTES"]
+        else:
+            os.environ["MAX_BODY_BYTES"] = previous
     assert status == 413
 
 
