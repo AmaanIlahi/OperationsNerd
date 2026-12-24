@@ -48,20 +48,7 @@ class _Quiet(WSGIRequestHandler):
         pass
 
 
-# What the server actually answered, in order. A refused 2 MB request can lose its
-# response to a reset on the way back, so the test judges the status from here.
-RECORDED_STATUS = []
-RESET_PATH_TAKEN = []
-
-
-def _recording_application(environ, start_response):
-    def capture(status, headers, exc_info=None):
-        RECORDED_STATUS.append(status)
-        return start_response(status, headers, exc_info)
-    return wsgi.application(environ, capture)
-
-
-_server = make_server("127.0.0.1", 0, _recording_application, handler_class=_Quiet)
+_server = make_server("127.0.0.1", 0, wsgi.application, handler_class=_Quiet)
 PORT = _server.server_address[1]
 threading.Thread(target=_server.serve_forever, daemon=True).start()
 
@@ -192,22 +179,9 @@ def test_login_sweeps_expired_sessions():
 
 
 def test_oversized_body_is_refused_through_wsgi():
-    # The server answers 413 from the headers and closes without reading the 2 MB,
-    # so the client is still writing when the socket goes away and the kernel answers
-    # with a reset. That is correct early-rejection behaviour, not a server fault, and
-    # it races the client's read about one run in five on main. Keep sending the real
-    # body and accept the lost response only when the server recorded a 413, so the
-    # test still fails if the refusal ever stops happening.
     c = Client()
-    RECORDED_STATUS.clear()
-    try:
-        status, _, _ = c.call("POST", "/api/auth/signup", {"email": "big@example.com", "password": "x" * 2_000_000,
-                                                          "invite_code": "let-me-in"})
-    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-        recorded = RECORDED_STATUS[-1] if RECORDED_STATUS else "(nothing recorded)"
-        assert recorded.startswith("413"), f"the client lost the response and the server did not record 413: {recorded}"
-        RESET_PATH_TAKEN.append(1)
-        return
+    status, _, _ = c.call("POST", "/api/auth/signup", {"email": "big@example.com", "password": "x" * 2_000_000,
+                                                       "invite_code": "let-me-in"})
     assert status == 413
 
 
