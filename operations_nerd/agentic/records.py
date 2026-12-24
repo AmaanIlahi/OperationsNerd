@@ -245,34 +245,64 @@ def list_records(account_id: int, business_id: int, entity_key: str,
             "records": [_view(entity, r, lv) for r, lv in zip(page, link_views)]}
 
 
-def list_linked_by(account_id: int, business_id: int, entity_key: str, record_id: int) -> dict:
+def _inbound_links(conn, business_id: int, spec: dict, entity_key: str, record_id: int) -> list[dict]:
     """Which records link TO this record, grouped by link.
 
     Link storage is one-directional: the linking (from) record holds the
     target id under the link key, so a record's own read can never see its
-    backlinks. This is the query a delete flow or an approval card needs:
-    "what points at this record?" Only editable cardinalities can hold
-    stored links today, so only those can have backlinks.
+    backlinks. Only editable cardinalities can hold stored links today, so
+    only those can have backlinks.
     """
+    entities = {e["key"]: e for e in spec["entities"]}
+    inbound = [l for l in spec["links"]
+               if not l["archived"] and l["to"] == entity_key
+               and l["cardinality"] in EDITABLE_CARDINALITIES]
+    linked_by = []
+    for l in inbound:
+        source = entities[l["from"]]
+        holders = [r for r in d.list_entities(conn, business_id, l["from"])
+                   if r["attributes"].get(l["key"]) == record_id]
+        linked_by.append({
+            "link_key": l["key"],
+            "link_label": l["label"],
+            "cardinality": l["cardinality"],
+            "from_entity": l["from"],
+            "from_entity_label": source["label"],
+            "records": [{"id": r["id"], "label": _display(source, r["attributes"], r["id"])}
+                        for r in holders],
+        })
+    return linked_by
+
+
+def list_linked_by(account_id: int, business_id: int, entity_key: str, record_id: int) -> dict:
+    """Which records link TO this record: the query a delete flow needs."""
     with d.get_conn() as conn:
         spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
         _owned_record(conn, business_id, entity_key, record_id)
-        entities = {e["key"]: e for e in spec["entities"]}
-        inbound = [l for l in spec["links"]
-                   if not l["archived"] and l["to"] == entity_key
-                   and l["cardinality"] in EDITABLE_CARDINALITIES]
-        linked_by = []
-        for l in inbound:
-            source = entities[l["from"]]
-            holders = [r for r in d.list_entities(conn, business_id, l["from"])
-                       if r["attributes"].get(l["key"]) == record_id]
-            linked_by.append({
-                "link_key": l["key"],
-                "link_label": l["label"],
-                "cardinality": l["cardinality"],
-                "from_entity": l["from"],
-                "from_entity_label": source["label"],
-                "records": [{"id": r["id"], "label": _display(source, r["attributes"], r["id"])}
-                            for r in holders],
-            })
+        linked_by = _inbound_links(conn, business_id, spec, entity_key, record_id)
         return {"entity": entity_key, "record_id": record_id, "linked_by": linked_by}
+
+
+def delete_record(account_id: int, business_id: int, entity_key: str, record_id: int) -> dict:
+    """Delete one record, refusing while another record still links to it.
+
+    A link is stored on the linking record, so deleting the target would leave
+    that record pointing at an id that no longer exists and its link column
+    would read as a blank name. The refusal names the records that hold the
+    link, which is the same answer list_linked_by gives, so a caller can offer
+    "these two members are linked to it, change them first".
+    """
+    with d.get_conn() as conn:
+        _begin_write(conn)          # a link written between the check and the delete would be orphaned
+        spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
+        _owned_record(conn, business_id, entity_key, record_id)
+        blockers = [b for b in _inbound_links(conn, business_id, spec, entity_key, record_id) if b["records"]]
+        if blockers:
+            raise RecordError(409, {
+                "message": "This record is still linked from other records; remove those links first",
+                "linked_by": blockers,
+            })
+        conn.execute("DELETE FROM entity_attributes WHERE entity_type = ? AND entity_id = ?",
+                     (entity_key, record_id))
+        conn.execute("DELETE FROM entities WHERE id = ?", (record_id,))
+    return {"deleted": True, "id": record_id, "entity": entity_key}
