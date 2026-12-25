@@ -63,7 +63,7 @@ def export(client, bid, entity_key):
 
 
 def rows(response):
-    return list(csv.reader(io.StringIO(response.text)))
+    return list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
 
 
 # ---------- the file ----------
@@ -158,6 +158,33 @@ def test_a_formula_looking_value_is_neutralised():
     add(c, biz["id"], lead, {name: "=HYPERLINK(\"http://evil.example\")"})
     header, row = rows(export(c, biz["id"], lead))[:2]
     assert row[header.index("Full name")].startswith("'="), "a spreadsheet must not run an exported cell"
+
+
+def test_a_formula_looking_field_label_is_neutralised_in_the_header():
+    """A field label is owner-editable input, so it goes through the same escape
+    path as a value. Before this, only the cells were escaped and a field labelled
+    "=1+1" ran as a formula when the file was opened."""
+    header = records._csv_header(
+        [{"label": "=1+1"}, {"label": "Email"}, {"label": "@SUM(A1)"}],
+        [{"label": "+1"}],
+    )
+    assert header[:2] == ["id", "name"]
+    assert header[2] == "'=1+1", "a formula-looking field label must not run"
+    assert header[3] == "Email", "an ordinary label is untouched"
+    assert header[4] == "'@SUM(A1)"
+    assert header[5] == "'+1", "link labels are owner-editable too"
+    assert header[-2:] == ["created_at", "updated_at"]
+
+
+def test_the_file_starts_with_a_utf8_bom():
+    """Excel guesses the encoding without it, so non-English characters come out
+    wrong. The BOM is the only thing before the header row."""
+    c = new_account()
+    biz = make_business(c)
+    lead = entity(biz["spec"], "Lead")["key"]
+    r = export(c, biz["id"], lead)
+    assert r.text.startswith("\ufeff"), "the file must open as UTF-8 in Excel"
+    assert rows(r)[0][0] == "id", "the BOM is not part of the first header cell"
 
 
 def test_response_is_a_csv_attachment():
