@@ -26,7 +26,7 @@ against it after the fact.
 from db import db as d
 from packs.loader import Pack
 from pipeline.llm_client import call_llm
-from pipeline.templating import render_template
+from pipeline.templating import render_template, TemplateRenderError
 from approval.service import maybe_auto_approve
 import json
 
@@ -122,15 +122,35 @@ def process_event(conn, pack: Pack, event_id: int) -> dict:
             f"this pack can act on: {usable_action_types}. Nothing was saved for this event."
         )
 
-    d.mark_event_processed(conn, event_id, parsed_data=parsed)
+    # The schema declares every extract_field required and a string, but a
+    # model ignoring it must not slip through: a missing/non-string field
+    # would otherwise blow up rendering the draft prompt (which references
+    # event.parsed_data.<field>) after the event was already marked
+    # processed, leaving no drafted action and no way to retry cleanly.
+    for field in schema.extract_fields:
+        if not isinstance(parsed.get(field), str):
+            raise PipelineError(
+                f"The model did not return a string for extracted field {field!r}. "
+                "Nothing was saved for this event."
+            )
 
     # ---- 2. Drafting call ----
     draft_context = {
         "settings": business["settings_json"],
         "event": {"raw_content": event["raw_content"], "parsed_data": parsed},
     }
-    draft_prompt = render_template(pack.prompts[action_type], draft_context)
+    try:
+        draft_prompt = render_template(pack.prompts[action_type], draft_context)
+    except TemplateRenderError as e:
+        raise PipelineError(
+            f"The draft prompt for action_type {action_type!r} could not be rendered ({e}). "
+            "Nothing was saved for this event."
+        ) from e
     draft_text = call_llm(draft_prompt)
+
+    # Only mark processed once drafting has succeeded, so a drafting
+    # failure leaves the event retryable instead of processed-with-no-draft.
+    d.mark_event_processed(conn, event_id, parsed_data=parsed)
 
     drafted_action_id = d.create_drafted_action(
         conn,
