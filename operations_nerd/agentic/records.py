@@ -261,39 +261,93 @@ def list_records(account_id: int, business_id: int, entity_key: str,
             "records": [_view(entity, r, lv) for r, lv in zip(page, link_views)]}
 
 
-def list_linked_by(account_id: int, business_id: int, entity_key: str, record_id: int) -> dict:
+def _inbound_links(conn, business_id: int, spec: dict, entity_key: str, record_id: int,
+                   include_hidden: bool = False) -> list[dict]:
     """Which records link TO this record, grouped by link.
 
     Link storage is one-directional: the linking (from) record holds the
     target id under the link key, so a record's own read can never see its
-    backlinks. This is the query a delete flow or an approval card needs:
-    "what points at this record?" Only editable cardinalities can hold
-    stored links today, so only those can have backlinks.
+    backlinks. Only editable cardinalities can hold stored links today, so
+    only those can have backlinks.
+
+    include_hidden also returns the links the owner cannot see in the app: an
+    archived link, or a link whose entity is archived. They still hold this
+    record, so a delete has to refuse on them, and each such entry is marked
+    hidden with the reason. list_linked_by leaves them out, because the app has
+    nothing to show for a link it does not display.
     """
+    entities = {e["key"]: e for e in spec["entities"]}
+    inbound = [l for l in spec["links"]
+               if l["to"] == entity_key
+               and l["cardinality"] in EDITABLE_CARDINALITIES
+               and (include_hidden or not l["archived"])]
+    linked_by = []
+    for l in inbound:
+        source = entities[l["from"]]
+        hidden_because = None
+        if l["archived"] or source.get("archived"):
+            # archived_by names the entity end whose archive took the link with
+            # it, so the message can say which entity to restore.
+            if l.get("archived_by") == l["from"] or source.get("archived"):
+                hidden_because = f"the {source['label']} entity is archived"
+            else:
+                hidden_because = "the link is archived"
+        holders = [r for r in d.list_entities(conn, business_id, l["from"])
+                   if r["attributes"].get(l["key"]) == record_id]
+        entry = {
+            "link_key": l["key"],
+            "link_label": l["label"],
+            "cardinality": l["cardinality"],
+            "from_entity": l["from"],
+            "from_entity_label": source["label"],
+            "records": [{"id": r["id"], "label": _display(source, r["attributes"], r["id"])}
+                        for r in holders],
+        }
+        if hidden_because:
+            entry["hidden"] = True
+            entry["hidden_because"] = hidden_because
+        linked_by.append(entry)
+    return linked_by
+
+
+def list_linked_by(account_id: int, business_id: int, entity_key: str, record_id: int) -> dict:
+    """Which records link TO this record: the query a delete flow needs."""
     with d.get_conn() as conn:
         spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
         _owned_record(conn, business_id, entity_key, record_id)
-        entities = {e["key"]: e for e in spec["entities"]}
-        inbound = [l for l in spec["links"]
-                   if not l["archived"] and l["to"] == entity_key
-                   and l["cardinality"] in EDITABLE_CARDINALITIES]
-        linked_by = []
-        for l in inbound:
-            source = entities[l["from"]]
-            holders = [r for r in d.list_entities(conn, business_id, l["from"])
-                       if r["attributes"].get(l["key"]) == record_id]
-            linked_by.append({
-                "link_key": l["key"],
-                "link_label": l["label"],
-                "cardinality": l["cardinality"],
-                "from_entity": l["from"],
-                "from_entity_label": source["label"],
-                "records": [{"id": r["id"], "label": _display(source, r["attributes"], r["id"])}
-                            for r in holders],
-            })
+        linked_by = _inbound_links(conn, business_id, spec, entity_key, record_id)
         return {"entity": entity_key, "record_id": record_id, "linked_by": linked_by}
 
 
+def delete_record(account_id: int, business_id: int, entity_key: str, record_id: int) -> dict:
+    """Delete one record, refusing while another record still links to it.
+
+    A link is stored on the linking record, so deleting the target would leave
+    that record pointing at an id that no longer exists and its link column
+    would read as a blank name. The refusal names the records that hold the
+    link, which is the same answer list_linked_by gives, so a caller can offer
+    "these two members are linked to it, change them first".
+    """
+    with d.get_conn() as conn:
+        _begin_write(conn)          # a link written between the check and the delete would be orphaned
+        spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
+        _owned_record(conn, business_id, entity_key, record_id)
+        inbound = _inbound_links(conn, business_id, spec, entity_key, record_id, include_hidden=True)
+        blockers = [b for b in inbound if b["records"]]
+        if blockers:
+            message = "This record is still linked from other records; remove those links first"
+            hidden = [b for b in blockers if b.get("hidden")]
+            if hidden:
+                # The owner cannot see these in the app, so a bare refusal would
+                # leave them hunting for a link that is not on any screen.
+                what = "; ".join(f"{b['link_label']} ({b['hidden_because']})" for b in hidden)
+                message += (f". {len(hidden)} of them are not shown in the app: {what}. "
+                            "Restore it to change it, or delete the record that holds it")
+            raise RecordError(409, {"message": message, "linked_by": blockers})
+        conn.execute("DELETE FROM entity_attributes WHERE entity_type = ? AND entity_id = ?",
+                     (entity_key, record_id))
+        conn.execute("DELETE FROM entities WHERE id = ?", (record_id,))
+    return {"deleted": True, "id": record_id, "entity": entity_key}
 # ---------- CSV export ----------
 
 # A spreadsheet runs a cell that starts with one of these as a formula. Exported
