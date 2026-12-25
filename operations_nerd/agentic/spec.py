@@ -118,10 +118,15 @@ def rekey_spec(spec: dict) -> dict:
             "fields": [{**f, "key": new_field_key(taken)} for f in e["fields"]],
         })
     for l in spec["links"]:
-        out["links"].append({
+        link = {
             **l,
             "key": new_link_key(taken),
             "from": entity_map[l["from"]],
             "to": entity_map[l["to"]],
-        })
+        }
+        # archived_by names an entity too; leaving the template's key in
+        # place would fail validation and break the restore cascade.
+        if link.get("archived_by") is not None:
+            link["archived_by"] = entity_map[link["archived_by"]]
+        out["links"].append(link)
     return out
