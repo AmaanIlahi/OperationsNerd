@@ -191,6 +191,48 @@ def test_a_linked_by_read_agrees_with_the_refusal():
     assert linked["linked_by"] == refused["linked_by"]
 
 
+# ---------- links the app does not show ----------
+
+def test_an_archived_link_still_blocks_the_delete():
+    """The app does not draw an archived link, so the owner cannot see what is
+    holding the record. The refusal has to name it, or they are stuck."""
+    c, bid, member, loc, home, home_loc, spare_loc, member_rec, lone = setup()
+    apply_ops(c, bid, [{"op": "archive_link", "link": home}])
+    r = delete(c, bid, loc, home_loc["id"])
+    assert r.status_code == 409, r.text
+    detail = r.json()["detail"]
+    assert "not shown in the app" in detail["message"], detail["message"]
+    assert "Home" in detail["message"], "the message names the link that is blocking it"
+    entry = detail["linked_by"][0]
+    assert entry["hidden"] is True
+    assert entry["hidden_because"] == "the link is archived"
+    assert [rec["id"] for rec in entry["records"]] == [member_rec["id"]]
+
+
+def test_a_link_on_an_archived_entity_still_blocks_the_delete():
+    """Archiving an entity archives its links with it. Restoring the entity later
+    would bring back a link pointing at a record that no longer exists."""
+    c, bid, member, loc, home, home_loc, spare_loc, member_rec, lone = setup()
+    apply_ops(c, bid, [{"op": "archive_entity_type", "entity": member}])
+    r = delete(c, bid, loc, home_loc["id"])
+    assert r.status_code == 409, r.text
+    detail = r.json()["detail"]
+    entry = detail["linked_by"][0]
+    assert entry["hidden"] is True
+    assert entry["hidden_because"] == "the Member entity is archived", entry["hidden_because"]
+    assert "Member" in detail["message"] and "not shown in the app" in detail["message"]
+
+
+def test_linked_by_still_hides_what_the_app_hides():
+    """The delete refuses on hidden links; the read the app draws stays honest
+    about what the owner can actually act on."""
+    c, bid, member, loc, home, home_loc, spare_loc, member_rec, lone = setup()
+    apply_ops(c, bid, [{"op": "archive_link", "link": home}])
+    linked = c.get(f"/api/businesses/{bid}/records/{loc}/{home_loc['id']}/linked-by").json()
+    assert linked["linked_by"] == []
+    assert delete(c, bid, loc, home_loc["id"]).status_code == 409
+
+
 # ---------- scope ----------
 
 def test_another_account_cannot_delete():

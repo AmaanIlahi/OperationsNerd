@@ -245,24 +245,40 @@ def list_records(account_id: int, business_id: int, entity_key: str,
             "records": [_view(entity, r, lv) for r, lv in zip(page, link_views)]}
 
 
-def _inbound_links(conn, business_id: int, spec: dict, entity_key: str, record_id: int) -> list[dict]:
+def _inbound_links(conn, business_id: int, spec: dict, entity_key: str, record_id: int,
+                   include_hidden: bool = False) -> list[dict]:
     """Which records link TO this record, grouped by link.
 
     Link storage is one-directional: the linking (from) record holds the
     target id under the link key, so a record's own read can never see its
     backlinks. Only editable cardinalities can hold stored links today, so
     only those can have backlinks.
+
+    include_hidden also returns the links the owner cannot see in the app: an
+    archived link, or a link whose entity is archived. They still hold this
+    record, so a delete has to refuse on them, and each such entry is marked
+    hidden with the reason. list_linked_by leaves them out, because the app has
+    nothing to show for a link it does not display.
     """
     entities = {e["key"]: e for e in spec["entities"]}
     inbound = [l for l in spec["links"]
-               if not l["archived"] and l["to"] == entity_key
-               and l["cardinality"] in EDITABLE_CARDINALITIES]
+               if l["to"] == entity_key
+               and l["cardinality"] in EDITABLE_CARDINALITIES
+               and (include_hidden or not l["archived"])]
     linked_by = []
     for l in inbound:
         source = entities[l["from"]]
+        hidden_because = None
+        if l["archived"] or source.get("archived"):
+            # archived_by names the entity end whose archive took the link with
+            # it, so the message can say which entity to restore.
+            if l.get("archived_by") == l["from"] or source.get("archived"):
+                hidden_because = f"the {source['label']} entity is archived"
+            else:
+                hidden_because = "the link is archived"
         holders = [r for r in d.list_entities(conn, business_id, l["from"])
                    if r["attributes"].get(l["key"]) == record_id]
-        linked_by.append({
+        entry = {
             "link_key": l["key"],
             "link_label": l["label"],
             "cardinality": l["cardinality"],
@@ -270,7 +286,11 @@ def _inbound_links(conn, business_id: int, spec: dict, entity_key: str, record_i
             "from_entity_label": source["label"],
             "records": [{"id": r["id"], "label": _display(source, r["attributes"], r["id"])}
                         for r in holders],
-        })
+        }
+        if hidden_because:
+            entry["hidden"] = True
+            entry["hidden_because"] = hidden_because
+        linked_by.append(entry)
     return linked_by
 
 
@@ -296,12 +316,18 @@ def delete_record(account_id: int, business_id: int, entity_key: str, record_id:
         _begin_write(conn)          # a link written between the check and the delete would be orphaned
         spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
         _owned_record(conn, business_id, entity_key, record_id)
-        blockers = [b for b in _inbound_links(conn, business_id, spec, entity_key, record_id) if b["records"]]
+        inbound = _inbound_links(conn, business_id, spec, entity_key, record_id, include_hidden=True)
+        blockers = [b for b in inbound if b["records"]]
         if blockers:
-            raise RecordError(409, {
-                "message": "This record is still linked from other records; remove those links first",
-                "linked_by": blockers,
-            })
+            message = "This record is still linked from other records; remove those links first"
+            hidden = [b for b in blockers if b.get("hidden")]
+            if hidden:
+                # The owner cannot see these in the app, so a bare refusal would
+                # leave them hunting for a link that is not on any screen.
+                what = "; ".join(f"{b['link_label']} ({b['hidden_because']})" for b in hidden)
+                message += (f". {len(hidden)} of them are not shown in the app: {what}. "
+                            "Restore it to change it, or delete the record that holds it")
+            raise RecordError(409, {"message": message, "linked_by": blockers})
         conn.execute("DELETE FROM entity_attributes WHERE entity_type = ? AND entity_id = ?",
                      (entity_key, record_id))
         conn.execute("DELETE FROM entities WHERE id = ?", (record_id,))
