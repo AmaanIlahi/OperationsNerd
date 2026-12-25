@@ -11,6 +11,7 @@ import json
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from agentic import auth, chat, records, store
@@ -120,6 +121,19 @@ def list_records(business_id: int, entity_key: str, request: Request,
         if not isinstance(filters, dict):
             raise HTTPException(status_code=422, detail="Filters must be a JSON object")
     return _run(records.list_records, account["id"], business_id, entity_key, limit, offset, q, filters)
+
+
+@router.get("/businesses/{business_id}/records/{entity_key}/export.csv")
+def export_records(business_id: int, entity_key: str, request: Request):
+    # Declared before the {record_id} route: both match this path shape, and the
+    # literal "export.csv" has to win or it is read as a record id.
+    account = auth.current_account(request)
+    filename, text = _run(records.export_records_csv, account["id"], business_id, entity_key)
+    return Response(
+        content=text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/businesses/{business_id}/records/{entity_key}/{record_id}")
