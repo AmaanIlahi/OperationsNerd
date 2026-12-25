@@ -36,16 +36,34 @@ def _simulated_send(action: dict):
     )
 
 
+def _claim_pending(conn, action_id: int, status: str, decided_at: bool) -> bool:
+    """Atomically move a pending action to `status`, returning whether this
+    caller won the claim. Reading the status first and updating after would
+    let two concurrent decisions (double-click, two approvers, approve vs
+    reject) both see pending_approval and both act -- sending twice, or
+    sending an action the other request just rejected. The conditional
+    update means exactly one decision proceeds; the rest change no row."""
+    return d.set_action_status(
+        conn, action_id, status,
+        decided_at=decided_at, expected_status="pending_approval",
+    ) == 1
+
+
+def _not_pending_error(conn, action_id: int) -> ApprovalError:
+    current = d.get_drafted_action(conn, action_id)
+    status = current["status"] if current else "missing"
+    return ApprovalError(
+        f"Drafted action {action_id} is not pending approval (current status: {status})"
+    )
+
+
 def approve_and_send(conn, action_id: int) -> dict:
     action = d.get_drafted_action(conn, action_id)
     if not action:
         raise ApprovalNotFound(f"No drafted action with id {action_id}")
-    if action["status"] != "pending_approval":
-        raise ApprovalError(
-            f"Drafted action {action_id} is not pending approval (current status: {action['status']})"
-        )
+    if not _claim_pending(conn, action_id, "approved", decided_at=True):
+        raise _not_pending_error(conn, action_id)
 
-    d.set_action_status(conn, action_id, "approved", decided_at=True)
     action["status"] = "approved"
     _simulated_send(action)
     d.set_action_status(conn, action_id, "sent")
@@ -57,26 +75,27 @@ def reject_action(conn, action_id: int) -> dict:
     action = d.get_drafted_action(conn, action_id)
     if not action:
         raise ApprovalNotFound(f"No drafted action with id {action_id}")
-    if action["status"] != "pending_approval":
-        raise ApprovalError(
-            f"Drafted action {action_id} is not pending approval (current status: {action['status']})"
-        )
 
     # Human decision: mark the moment a person said no.
-    d.set_action_status(conn, action_id, "rejected", decided_at=True)
+    if not _claim_pending(conn, action_id, "rejected", decided_at=True):
+        raise _not_pending_error(conn, action_id)
 
     return d.get_drafted_action(conn, action_id)
 
 
 def maybe_auto_approve(conn, action_id: int) -> dict | None:
     action = d.get_drafted_action(conn, action_id)
+    if not action:
+        return None
     if not d.is_auto_approved(conn, action["business_id"], action["action_type"]):
         return None
 
     # Auto-approval is policy-driven, not a human decision: decided_at stays
     # NULL. created_at + the status value reconstruct the timeline without
-    # conflating auto-approval with a human "yes".
-    d.set_action_status(conn, action_id, "auto_approved", decided_at=False)
+    # conflating auto-approval with a human "yes". The claim also stops a
+    # repeat call from re-sending an action that was already decided.
+    if not _claim_pending(conn, action_id, "auto_approved", decided_at=False):
+        return None
     action["status"] = "auto_approved"
     _simulated_send(action)
     d.set_action_status(conn, action_id, "sent", decided_at=False)

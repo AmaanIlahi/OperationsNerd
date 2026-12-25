@@ -43,7 +43,20 @@ class ConfigAgentError(Exception):
 
 
 def pack_dir_for(pack_id: str) -> str:
+    # pack_id comes from the caller, so it must be one folder name inside
+    # packs/ -- never a path that climbs out of it ("../agentic", "/etc").
+    if (not pack_id or pack_id in (".", "..") or "/" in pack_id
+            or "\\" in pack_id or "\x00" in pack_id):
+        raise ConfigAgentError(f"'{pack_id}' is not a pack id")
     return os.path.join(PACKS_DIR, pack_id)
+
+
+def _check_target_file(target_file: str):
+    # target_file comes from the model's reply in propose(), so the schema
+    # enum is not a guarantee: refuse anything outside the editable list
+    # before it is joined onto a path and written.
+    if target_file not in EDITABLE_FILES:
+        raise ConfigAgentError(f"'{target_file}' is not an editable pack file")
 
 
 def _build_prompt(pack_id: str, sentence: str, current_files: dict) -> str:
@@ -122,9 +135,13 @@ def propose(pack_id: str, sentence: str) -> dict:
     raw = call_llm(prompt, response_schema=RESPONSE_SCHEMA)
     proposal = json.loads(raw)
 
-    target_file = proposal["target_file"]
-    new_content = proposal["new_content"]
-    explanation = proposal["explanation"]
+    try:
+        target_file = proposal["target_file"]
+        new_content = proposal["new_content"]
+        explanation = proposal["explanation"]
+    except (KeyError, TypeError):
+        raise ConfigAgentError("The model reply did not name a target file and new content")
+    _check_target_file(target_file)
     before = current_files[target_file]
 
     validation, errors = validate_proposed_file(pack_id, target_file, new_content)
@@ -144,6 +161,7 @@ def validate_proposed_file(pack_id: str, target_file: str, new_content: str) -> 
     """Writes new_content into a temp copy of the pack and runs the real
     pack loader against it. Never touches the real pack. Returns
     ("pass", []) or ("fail", [issue, ...])."""
+    _check_target_file(target_file)
     pack_dir = pack_dir_for(pack_id)
     tmp_root = tempfile.mkdtemp(prefix="pack_proposal_")
     try:
@@ -165,8 +183,7 @@ def apply(pack_id: str, target_file: str, new_content: str, base_hash: str) -> N
     re-checks base_hash against the file's current content (never trust
     that nothing changed since propose()) before writing. Raises
     ConfigAgentError if either check fails; only writes on success."""
-    if target_file not in EDITABLE_FILES:
-        raise ConfigAgentError(f"'{target_file}' is not an editable pack file")
+    _check_target_file(target_file)
 
     current_files = load_current_files(pack_id)
     current_content = current_files[target_file]

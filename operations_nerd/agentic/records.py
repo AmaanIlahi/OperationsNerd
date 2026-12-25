@@ -16,6 +16,10 @@ records that no longer fit the spec are returned as they are, with the
 offending field keys listed in `invalid_fields`.
 """
 
+import csv
+import io
+import re
+
 from agentic import store
 from agentic.values import coerce_value, is_empty
 from db import db as d
@@ -233,15 +237,27 @@ def get_record(account_id: int, business_id: int, entity_key: str, record_id: in
 
 
 def list_records(account_id: int, business_id: int, entity_key: str,
-                 limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict:
+                 limit: int = DEFAULT_LIMIT, offset: int = 0,
+                 query: str = "", equals: dict | None = None) -> dict:
     limit = max(1, min(limit, MAX_LIMIT))
     offset = max(0, offset)
     with d.get_conn() as conn:
         spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
-        records = d.list_entities(conn, business_id, entity_key)
-        page = records[offset:offset + limit]
+        active = {f['key'] for f in entity['fields'] if not f['archived']}
+        if not isinstance(query, str) or len(query) > 200:
+            raise RecordError(422, 'Search must be at most 200 characters')
+        if equals is not None and (not isinstance(equals, dict) or any(k not in active for k in equals)):
+            raise RecordError(422, 'Filters must name active fields in this entity')
+        try:
+            result = d.search_owned_entities(conn, business_id, account_id, entity_key,
+                query=query, fields=sorted(active), equals=equals, limit=limit, offset=offset)
+        except (ValueError, TypeError):
+            raise RecordError(422, 'Invalid search or filter value') from None
+        if result is None:
+            raise RecordError(404, 'Business not found')
+        page = result['records']
         link_views = _link_views(conn, business_id, spec, entity, page)
-    return {"total": len(records), "limit": limit, "offset": offset,
+    return {"total": result["total"], "limit": limit, "offset": offset,
             "records": [_view(entity, r, lv) for r, lv in zip(page, link_views)]}
 
 
@@ -332,3 +348,77 @@ def delete_record(account_id: int, business_id: int, entity_key: str, record_id:
                      (entity_key, record_id))
         conn.execute("DELETE FROM entities WHERE id = ?", (record_id,))
     return {"deleted": True, "id": record_id, "entity": entity_key}
+# ---------- CSV export ----------
+
+# A spreadsheet runs a cell that starts with one of these as a formula. Exported
+# data is the business's own, but it arrives from forms and from chat, so a name
+# like "=HYPERLINK(...)" must not become a live formula when the file is opened.
+# Tab and CR are in the list because some import paths treat them as cell or row
+# breaks, which would push the rest of a value into the next column or row.
+_FORMULA_STARTS = ("=", "+", "@", "\t", "\r")
+_SAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def _looks_numeric(text: str) -> bool:
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False
+
+
+def _csv_text(value) -> str:
+    """One cell. None is empty, lists are joined, and a formula-looking string is
+    prefixed with an apostrophe so a spreadsheet shows it instead of running it."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    text = "; ".join(str(v) for v in value) if isinstance(value, list) else str(value)
+    if text[:1] in _FORMULA_STARTS or (text[:1] == "-" and not _looks_numeric(text)):
+        return "'" + text
+    return text
+
+
+def _csv_header(fields: list, links: list) -> list[str]:
+    """The header row, escaped exactly like the data. Field and link labels are
+    owner-editable input: a field labelled "=1+1" would otherwise run as a formula
+    when the export is opened, which is the same hole as a formula in a value."""
+    return [_csv_text(cell) for cell in
+            ["id", "name"]
+            + [f["label"] for f in fields]
+            + [l["label"] for l in links]
+            + ["created_at", "updated_at"]]
+
+
+def export_records_csv(account_id: int, business_id: int, entity_key: str) -> tuple[str, str]:
+    """Every record of one entity as a CSV file: (filename, text).
+
+    One row per record, one column per non-archived field in spec order, then one
+    column per editable link showing the target's display name. Not paginated:
+    the point of an export is the whole set.
+    """
+    with d.get_conn() as conn:
+        spec, entity = _entity_in_current_spec(conn, account_id, business_id, entity_key)
+        records = d.list_entities(conn, business_id, entity_key)
+        link_views = _link_views(conn, business_id, spec, entity, records)
+
+    fields = [f for f in entity["fields"] if not f["archived"]]
+    links = _editable_links(spec, entity["key"])
+
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(_csv_header(fields, links))
+    for record, link_view in zip(records, link_views):
+        writer.writerow(
+            [record["id"], _csv_text(_display(entity, record["attributes"], record["id"]))]
+            + [_csv_text(record["attributes"].get(f["key"])) for f in fields]
+            + [_csv_text((link_view.get(l["key"]) or {}).get("label")) for l in links]
+            + [_csv_text(record["created_at"]), _csv_text(record["updated_at"])]
+        )
+    filename = _SAFE_FILENAME.sub("_", f"{entity_key}-records.csv")
+    # A UTF-8 BOM so Excel reads non-English characters correctly instead of
+    # guessing the encoding.
+    return filename, "\ufeff" + out.getvalue()
