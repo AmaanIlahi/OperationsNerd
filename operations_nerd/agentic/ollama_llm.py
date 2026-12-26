@@ -2,7 +2,7 @@
 
 Official API: https://docs.ollama.com/api/chat
 Structured output: https://docs.ollama.com/capabilities/structured-outputs
-Endpoint, model, context size and timeout come from the server environment only.
+Endpoint, model, context size, timeout and keep-alive come from the server environment only.
 """
 import ipaddress
 import json
@@ -20,6 +20,9 @@ DEFAULT_MODEL = "ministral-3:8b-instruct-2512-q4_K_M"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_NUM_CTX = 16384
 DEFAULT_TIMEOUT_SECONDS = 180
+DEFAULT_KEEP_ALIVE = "30m"
+# Limits for everything but the wait for the answer.
+CONNECT_SECONDS, WRITE_SECONDS, POOL_SECONDS = 5, 30, 10
 MAX_OUTPUT_TOKENS = 8192
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_TEXT_CHARS = 65536
@@ -70,6 +73,45 @@ def get_timeout_seconds():
     return _positive_int("OLLAMA_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS)
 
 
+def max_call_seconds():
+    """The longest one call can take before it gives up."""
+    return CONNECT_SECONDS + WRITE_SECONDS + POOL_SECONDS + get_timeout_seconds()
+
+
+def get_keep_alive():
+    """How long Ollama keeps the model loaded after an answer: a duration such as
+    "30m" or "1h30m", or whole seconds, where 0 unloads at once and -1 never does."""
+    raw = (os.environ.get("OLLAMA_KEEP_ALIVE") or "").strip()
+    if not raw:
+        return DEFAULT_KEEP_ALIVE
+    if re.fullmatch(r"-1|0|[1-9][0-9]{0,6}", raw):
+        return int(raw)         # Ollama reads a string without a unit as an error
+    if re.fullmatch(r"(?:[1-9][0-9]{0,6}[smh]){1,3}", raw):
+        return raw
+    raise LLMError("OLLAMA_KEEP_ALIVE must be a duration such as 30m or 2h, a number of seconds, 0 or -1")
+
+
+def _ollama_schema(response_schema):
+    """The typed schema, adjusted for what small local models get wrong: `ref` is mandatory
+    on a new entity type (without it nothing can attach fields to the type), and a new field
+    cannot be marked required (they do that unasked; update_field still can). This only
+    shapes what Ollama generates; the server still validates every operation."""
+    schema = typed_schema(response_schema)
+    items = schema.get("properties", {}).get("operations", {}).get("items", {})
+    for operation in items.get("anyOf", []):
+        if operation["properties"]["op"].get("const") == "create_entity_type":
+            ref = next(choice for choice in operation["properties"]["ref"]["anyOf"] if choice["type"] == "string")
+            operation["properties"]["ref"] = ref
+            operation["required"] = [*operation["required"], "ref"]
+        elif operation["properties"]["op"].get("const") == "add_field":
+            del operation["properties"]["required"]
+    return schema
+
+
+def _milliseconds(nanoseconds):
+    return nanoseconds // 1_000_000 if type(nanoseconds) is int and nanoseconds >= 0 else None
+
+
 def _tokens(value):
     return value if type(value) is int and value >= 0 else None
 
@@ -88,20 +130,23 @@ def _answer(data, requested_model, latency_ms):
         if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", model):
             model = requested_model
         return LLMResult(text=text, model=model, input_tokens=_tokens(data.get("prompt_eval_count")),
-                         output_tokens=_tokens(data.get("eval_count")), latency_ms=latency_ms)
+                         output_tokens=_tokens(data.get("eval_count")), latency_ms=latency_ms,
+                         load_ms=_milliseconds(data.get("load_duration")),
+                         prompt_ms=_milliseconds(data.get("prompt_eval_duration")),
+                         generation_ms=_milliseconds(data.get("eval_duration")))
     except (KeyError, IndexError, TypeError, AttributeError, ValueError):
         raise LLMError("Ollama returned an unreadable structured answer") from None
 
 
 def call_structured(system, messages, response_schema):
     model, base, num_ctx = get_model(), get_base_url(), get_num_ctx()
-    seconds = get_timeout_seconds()
-    timeout = httpx.Timeout(connect=5, read=seconds, write=30, pool=10)
+    seconds, keep_alive = get_timeout_seconds(), get_keep_alive()
+    timeout = httpx.Timeout(connect=CONNECT_SECONDS, read=seconds, write=WRITE_SECONDS, pool=POOL_SECONDS)
     body = {"model": model, "messages": [{"role": "system", "content": system}, *messages],
-            "stream": False, "format": typed_schema(response_schema),
+            "stream": False, "format": _ollama_schema(response_schema), "keep_alive": keep_alive,
             # Ollama's default is to drop old messages that do not fit. Ask for an error instead.
             "truncate": False, "shift": False,
-            "options": {"num_ctx": num_ctx, "num_predict": MAX_OUTPUT_TOKENS, "temperature": 0.2}}
+            "options": {"num_ctx": num_ctx, "num_predict": MAX_OUTPUT_TOKENS, "temperature": 0}}
     started = time.monotonic()
     try:
         # trust_env=False: an HTTP_PROXY setting must not carry prompts off this machine.

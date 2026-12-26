@@ -15,6 +15,7 @@ else as JSON inside the system prompt, which tells the model to treat it so.
 
 import copy
 import json
+import logging
 
 from agentic import config, store, template_store
 from agentic import llm
@@ -32,6 +33,13 @@ MAX_MESSAGES = 40
 MAX_MESSAGE_CHARS = 4000
 MAX_REPLY_CHARS = 4000
 MAX_RETRY_ECHO_CHARS = 8000
+# Longest the page waits for a turn with a hosted provider.
+DEFAULT_CLIENT_TIMEOUT_SECONDS = 120
+MODEL_CALLS_PER_TURN = 2            # the call and its one retry
+MAX_CLIENT_TIMEOUT_MS = 2**31 - 1   # a browser timer fires at once above this
+
+# uvicorn's logger: it is the one that already prints INFO lines when the app is served.
+log = logging.getLogger("uvicorn.error")
 
 RETRY_PROMPT = """Your previous answer could not be fully used: {problem}
 Reply again with the same JSON shape ({{reply, operations}}) and the COMPLETE list of operations: correct the refused \
@@ -93,12 +101,25 @@ Rules:
 You never invent keys; the server generates them. To use something you create in the same list of operations, \
 give the creating operation a short `ref` and use that ref afterwards.
 - Allowed operations: {operations}.
-- Example: two entity types and a link between them. The ref is a bare lowercase name; it goes unchanged in \
-`entity`, `from` and `to`, and is never prefixed (no "ref:") and never part of a label:
-    create_entity_type  label "Owner", ref "owner"
-    create_entity_type  label "Dog", ref "dog"
-    add_field           entity "dog", label "Name", type "text"
-    add_link            label "Owner", from "dog", to "owner", cardinality "many_to_one"   (the target goes in `to`)
+- The reply is at most two short plain sentences. No markdown, no double quotation marks, and no operation names \
+or keys.
+- When a request creates a new type, its fields go on the new type's ref, never on an existing type.
+- Set required only when the owner asks for it.
+- Changes go in `operations`, never written out in the reply.
+The three example answers below are from an unrelated business, a library whose CURRENT_SPEC lists Book with the key \
+crm_1a2b3c4d. Copy their shape, never their keys, labels or types.
+- Example, a new field on an existing type (use its key from CURRENT_SPEC). Asked: track page counts.
+{{"reply":"I can add a page count to books. Please review it.","operations":[\
+{{"op":"add_field","entity":"crm_1a2b3c4d","label":"Page count","type":"number"}}]}}
+- Example, a how-to question (nothing changes). Asked: can I undo an approved change?
+{{"reply":"Yes. Open History and revert to an earlier version.","operations":[]}}
+- Example, a new type with fields and a link: create it with a ref, then add every field with `entity` set to that \
+same ref. The ref is never prefixed (no "ref:") and the link target goes in `to`. Asked: track authors.
+{{"reply":"I can set up authors and link books to them. Please review it.","operations":[\
+{{"op":"create_entity_type","label":"Author","ref":"author"}},\
+{{"op":"add_field","entity":"author","label":"Country","type":"text"}},\
+{{"op":"add_field","entity":"author","label":"Pen name","type":"text"}},\
+{{"op":"add_link","label":"Written by","from":"crm_1a2b3c4d","to":"author","cardinality":"many_to_one"}}]}}
 - Exact attributes per operation (any attribute not listed for an operation is refused; every required one must be present, `label` above all):
 {shapes}
 - Field types: {field_types}. select and multiselect need a non-empty options list; no other type takes options.
@@ -177,15 +198,20 @@ def operation_shapes() -> str:
     return "\n".join("  " + line for line in _shape_lines().values())
 
 
+def _compact(value) -> str:
+    """JSON without spacing: fewer prompt tokens for the model to read."""
+    return json.dumps(value, separators=(",", ":"))
+
+
 def build_system_prompt(spec: dict, template: dict | None, rejections: list[dict], workflow_context=None) -> str:
     return SYSTEM_PROMPT.format(
         operations=", ".join(OPERATION_NAMES),
         shapes=operation_shapes(),
         field_types=", ".join(FIELD_TYPES),
-        spec=json.dumps(spec, indent=1),
-        template=json.dumps(_strip_keys(template), indent=1) if template else "none",
-        refused=json.dumps(rejections, indent=1) if rejections else "none",
-        workflow_context=json.dumps(workflow_context, indent=1) if workflow_context is not None else "none",
+        spec=_compact(spec),
+        template=_compact(_strip_keys(template)) if template else "none",
+        refused=_compact(rejections) if rejections else "none",
+        workflow_context=_compact(workflow_context) if workflow_context is not None else "none",
     )
 
 
@@ -218,6 +244,30 @@ def _add(a, b):
     return None if a is None and b is None else (a or 0) + (b or 0)
 
 
+def client_timeout_ms() -> int:
+    """How long the page should wait for a chat turn before giving up."""
+    seconds = DEFAULT_CLIENT_TIMEOUT_SECONDS
+    try:
+        if llm.get_provider() == "ollama":
+            from agentic import ollama_llm
+            seconds = max(seconds, MODEL_CALLS_PER_TURN * ollama_llm.max_call_seconds() + 30)
+    except LLMError:
+        pass                        # a bad setting is reported by the chat turn itself
+    return min(seconds * 1000, MAX_CLIENT_TIMEOUT_MS)
+
+
+def _log_turn(calls: int, results: list[LLMResult]):
+    """Cost and speed of one turn: counts and times only, never message content.
+    "n/a" means the provider did not report that number."""
+    def total(name):
+        values = [v for v in (getattr(r, name) for r in results) if v is not None]
+        return sum(values) if values else "n/a"
+
+    log.info("chat turn: model_calls=%d prompt_tokens=%s output_tokens=%s load_ms=%s prompt_ms=%s generation_ms=%s",
+             calls, total("input_tokens"), total("output_tokens"),
+             total("load_ms"), total("prompt_ms"), total("generation_ms"))
+
+
 def _refusal_feedback(rejected: list[dict]) -> str:
     """Each refused operation with the server's reasons and the exact shape
     that operation must have."""
@@ -225,7 +275,7 @@ def _refusal_feedback(rejected: list[dict]) -> str:
     out = [f"{len(rejected)} operation(s) were refused by the server:"]
     for r in rejected:
         op = r["op"].get("op") if isinstance(r.get("op"), dict) else None
-        out.append(f"- operation #{r.get('index')} {json.dumps(r.get('op'))}: " + "; ".join(r["reasons"]))
+        out.append(f"- operation #{r.get('index')} {_compact(r.get('op'))}: " + "; ".join(r["reasons"]))
         out.append("  expected shape -> " + (shapes[op] if op in shapes else
                                              "unknown operation; use one of: " + ", ".join(OPERATION_NAMES)))
     return "\n".join(out)
@@ -273,45 +323,51 @@ def chat(account_id: int, business_id: int, messages: list[dict]) -> dict:
                                f"The limit resets at 00:00 UTC.")
 
     system = build_system_prompt(spec, template, rejections, workflow_context)
-    try:
-        result = run_llm(system, [{"role": m["role"], "content": m["content"]} for m in messages],
-                         RESPONSE_SCHEMA)
-    except LLMError as e:
-        with d.control_conn() as conn:      # the provider did not answer: give the turn back
-            store.refund_chat_turn(conn, account_id)
-        raise ChangeError(502, f"The assistant is unavailable: {e}")
     chat_messages = [{"role": m["role"], "content": m["content"]} for m in messages]
-    first = None
-    try:
-        first = _parse_and_apply(result.text, spec)
-        problem = _refusal_feedback(first[2]["rejected"]) if first[2]["rejected"] else None
-    except ChangeError as e:
-        problem = e.detail
-    if problem:
-        # One retry, telling the model what was wrong with its first answer
-        # (anything refused, even if other operations were valid).
+    calls, results = 0, []
+
+    def ask_model(conversation):
+        nonlocal calls
+        calls += 1
         try:
-            second = run_llm(system, chat_messages + [
-                {"role": "assistant", "content": (result.text or "")[:MAX_RETRY_ECHO_CHARS]},
-                {"role": "user", "content": RETRY_PROMPT.format(problem=problem)},
-            ], RESPONSE_SCHEMA)
+            answer = run_llm(system, conversation, RESPONSE_SCHEMA)
         except LLMError as e:
-            with d.control_conn() as conn:
+            with d.control_conn() as conn:      # the provider did not answer: give the turn back
                 store.refund_chat_turn(conn, account_id)
             raise ChangeError(502, f"The assistant is unavailable: {e}")
-        result = LLMResult(second.text, second.model,
-                           _add(result.input_tokens, second.input_tokens),
-                           _add(result.output_tokens, second.output_tokens),
-                           result.latency_ms + second.latency_ms)
+        results.append(answer)
+        return answer
+
+    try:
+        result = ask_model(chat_messages)
+        first = None
         try:
-            retried = _parse_and_apply(second.text, spec)
-        except ChangeError:
-            if first is None:
-                raise                       # both answers unreadable -> clear 502 to the chat
-            retried = None                  # keep the first (readable) answer
-        # Keep whichever answer has fewer refusals; a tie goes to the retry.
-        if retried is not None and (first is None or len(retried[2]["rejected"]) <= len(first[2]["rejected"])):
-            first = retried
+            first = _parse_and_apply(result.text, spec)
+            problem = _refusal_feedback(first[2]["rejected"]) if first[2]["rejected"] else None
+        except ChangeError as e:
+            problem = e.detail
+        if problem:
+            # One retry, telling the model what was wrong with its first answer
+            # (anything refused, even if other operations were valid).
+            second = ask_model(chat_messages + [
+                {"role": "assistant", "content": (result.text or "")[:MAX_RETRY_ECHO_CHARS]},
+                {"role": "user", "content": RETRY_PROMPT.format(problem=problem)},
+            ])
+            result = LLMResult(second.text, second.model,
+                               _add(result.input_tokens, second.input_tokens),
+                               _add(result.output_tokens, second.output_tokens),
+                               result.latency_ms + second.latency_ms)
+            try:
+                retried = _parse_and_apply(second.text, spec)
+            except ChangeError:
+                if first is None:
+                    raise                       # both answers unreadable -> clear 502 to the chat
+                retried = None                  # keep the first (readable) answer
+            # Keep whichever answer has fewer refusals; a tie goes to the retry.
+            if retried is not None and (first is None or len(retried[2]["rejected"]) <= len(first[2]["rejected"])):
+                first = retried
+    finally:
+        _log_turn(calls, results)
     reply, raw_ops, outcome = first
     applied, rejected = outcome["applied"], outcome["rejected"]
     status = "pending" if applied else "no_changes"

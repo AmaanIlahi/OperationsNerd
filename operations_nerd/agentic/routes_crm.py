@@ -64,6 +64,12 @@ def revert(business_id: int, payload: RevertRequest, request: Request):
 
 # ---------- agent turn ----------
 
+@router.get("/chat/settings")
+def chat_settings(request: Request):
+    auth.current_account(request)
+    return {"timeout_ms": chat.client_timeout_ms()}
+
+
 @router.get("/businesses/{business_id}/proposals")
 def list_proposals(business_id: int, request: Request, limit: int = 30):
     account = auth.current_account(request)

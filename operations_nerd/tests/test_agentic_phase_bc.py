@@ -9,15 +9,17 @@ from operations_nerd/, and is also collectable by pytest.
 
 import copy
 import json
+import logging
 import os
 import sys
+from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 os.environ["LLM_PROVIDER"] = "stub"      # tests never reach a real model
 from fastapi.testclient import TestClient
 from db import db as d
 from main import app
-from agentic import chat, anthropic_llm, template_store
+from agentic import auth, chat, anthropic_llm, template_store
 from agentic.anthropic_llm import LLMResult, LLMError
 from agentic.operations import apply_operations, apply_each, OperationError
 from agentic.spec import empty_spec
@@ -829,6 +831,137 @@ def test_anthropic_provider_errors():
         os.environ.pop("ANTHROPIC_API_KEY", None)
         if saved:
             os.environ["ANTHROPIC_API_KEY"] = saved
+
+
+# ---------- prompt, page wait and turn log ----------
+
+def test_prompt_sends_data_as_compact_json():
+    spec = apply_operations(empty_spec("Compact"), [{"op": "create_entity_type", "label": "Dog"}])
+    template = template_store.get_template("health_club")
+    refused = [{"index": 0, "op": {"op": "add_field"}, "reasons": ["no label"]}]
+    workflow = {"enabled": ["logistics"], "note": "two words"}
+    prompt = chat.build_system_prompt(spec, template, refused, workflow)
+    for value in (spec, chat._strip_keys(template), refused, workflow):
+        assert json.dumps(value, separators=(",", ":")) in prompt
+
+
+def test_prompt_examples_are_valid_answers_in_order():
+    prompt = chat.build_system_prompt(empty_spec("P"), None, [])
+    examples = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"reply"')]
+    existing, how_to, new_type = (e["operations"] for e in examples)
+
+    library = apply_operations(empty_spec("Library"), [{"op": "create_entity_type", "label": "Book"}])
+    book = entity(library, "Book")["key"]
+    for operations in (existing, new_type):         # each one would pass the validator as written
+        real = json.loads(json.dumps(operations).replace("crm_1a2b3c4d", book))
+        assert not apply_each(library, real)["rejected"]
+
+    assert [(o["op"], o["entity"]) for o in existing] == [("add_field", "crm_1a2b3c4d")]
+    assert how_to == []
+    assert new_type[0]["op"] == "create_entity_type"
+    fields = [o for o in new_type if o["op"] == "add_field"]
+    assert fields and all(o["entity"] == new_type[0]["ref"] for o in fields)
+
+
+def test_prompt_rules():
+    prompt = chat.build_system_prompt(empty_spec("P"), None, [])
+    assert "at most two short plain sentences" in prompt
+    assert "No markdown, no double quotation marks, and no operation names or keys." in prompt
+    assert "its fields go on the new type's ref, never on an existing type" in prompt
+
+
+def test_chat_settings_need_a_login():
+    assert TestClient(app).get("/api/chat/settings").status_code == 401
+    assert new_account().get("/api/chat/settings").json() == {"timeout_ms": 120000}
+    forged = TestClient(app)
+    forged.cookies.set(auth.SESSION_COOKIE, "not-a-real-session")
+    r = forged.get("/api/chat/settings")
+    assert r.status_code == 401 and "timeout_ms" not in r.text
+    client = new_account()                     # logging out ends access
+    assert client.post("/api/auth/logout").status_code == 200
+    assert client.get("/api/chat/settings").status_code == 401
+
+
+def test_chat_settings_return_no_secrets():
+    secrets = {name: f"sentinel-{name.lower()}" for name in
+               ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "BASETEN_API_KEY", "SESSION_SECRET",
+                "SIGNUP_INVITE_CODE", "OPERATIONS_DATABASE_URL", "OPERATIONS_ADMIN_DATABASE_URL")}
+    ollama = {"OLLAMA_MODEL": "sentinel-model", "OLLAMA_BASE_URL": "http://127.0.0.1:45678",
+              "OLLAMA_TIMEOUT_SECONDS": "600"}
+    with patch.dict(os.environ, {"SESSION_SECRET": secrets["SESSION_SECRET"],
+                                 "SIGNUP_INVITE_CODE": "let-me-in"}):
+        _check_settings_hide(new_account(), secrets, ollama)    # signed in under the secret it must not leak
+
+
+def _check_settings_hide(client, secrets, ollama):
+    for provider in ("gemini", "anthropic", "baseten", "ollama", "stub"):
+        # An empty database URL keeps the app on SQLite; the other values only need to be present.
+        settings = {**secrets, **ollama, "LLM_PROVIDER": provider,
+                    "OPERATIONS_DATABASE_URL": "", "OPERATIONS_ADMIN_DATABASE_URL": ""}
+        with patch.dict(os.environ, settings):
+            r = client.get("/api/chat/settings")
+        assert r.status_code == 200, provider
+        assert r.json() == {"timeout_ms": 1320000 if provider == "ollama" else 120000}, provider
+        assert "sentinel" not in r.text + str(r.headers) and "45678" not in r.text
+
+
+class _Captured(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+
+def turn_lines(run) -> list[str]:
+    handler, level = _Captured(), chat.log.level
+    chat.log.addHandler(handler)
+    chat.log.setLevel(logging.INFO)
+    try:
+        run()
+    finally:
+        chat.log.removeHandler(handler)
+        chat.log.setLevel(level)
+    return [line for line in handler.lines if line.startswith("chat turn:")]
+
+
+def test_turn_log_has_counts_and_times_but_no_content():
+    client = new_account()
+    bid = make_business(client, name="Secretname")["id"]
+    lines = turn_lines(lambda: propose(client, bid, [{"op": "create_entity_type", "label": "Zebra"}],
+                                       reply="private reply", text="private question"))
+    assert lines == ["chat turn: model_calls=1 prompt_tokens=111 output_tokens=22 "
+                     "load_ms=n/a prompt_ms=n/a generation_ms=n/a"]
+
+    # A retry: both calls are added up.
+    original, chat.run_llm = chat.run_llm, lambda s, m, sc: LLMResult(
+        json.dumps({"reply": "private reply", "operations": [{"op": "add_field", "entity": "nothing"}]}),
+        "stub", 10, 2, 5, load_ms=100, prompt_ms=20, generation_ms=3)
+    try:
+        body = {"messages": [{"role": "user", "content": "private question"}]}
+        lines = turn_lines(lambda: client.post(f"/api/businesses/{bid}/chat", json=body))
+    finally:
+        chat.run_llm = original
+    assert lines == ["chat turn: model_calls=2 prompt_tokens=20 output_tokens=4 "
+                     "load_ms=200 prompt_ms=40 generation_ms=6"]
+
+
+def test_turn_is_logged_when_the_model_fails():
+    client = new_account()
+    bid = make_business(client)["id"]
+
+    def down(system, messages, schema):
+        raise LLMError("model is down")
+
+    original, chat.run_llm = chat.run_llm, down
+    try:
+        body = {"messages": [{"role": "user", "content": "private question"}]}
+        lines = turn_lines(lambda: client.post(f"/api/businesses/{bid}/chat", json=body))
+    finally:
+        chat.run_llm = original
+    assert lines == ["chat turn: model_calls=1 prompt_tokens=n/a output_tokens=n/a "
+                     "load_ms=n/a prompt_ms=n/a generation_ms=n/a"]
 
 
 if __name__ == "__main__":

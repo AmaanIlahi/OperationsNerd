@@ -823,6 +823,15 @@ function renderMessage(m) {
     m.proposal ? renderProposal(m.proposal) : null);
 }
 
+// The server knows how slow its model can be; ask it how long to wait for a turn.
+async function chatTimeoutMs() {
+  try {
+    return (await api('GET', '/chat/settings')).timeout_ms || 120000;
+  } catch (e) {
+    return 120000;
+  }
+}
+
 async function sendChat(retry) {
   const chat = chatState();
   if (chat.busy) return;
@@ -835,10 +844,13 @@ async function sendChat(retry) {
   }
   chat.busy = true; chat.error = null; chat.errorStatus = null;
   renderChat();
-  const slow = setTimeout(() => { const n = document.getElementById('wait-note'); if (n) n.textContent = 'Still working… this can take up to a minute.'; }, 12000);
+  let slow;
   try {
+    const timeoutMs = await chatTimeoutMs();
+    const minutes = Math.ceil(timeoutMs / 60000);
+    slow = setTimeout(() => { const n = document.getElementById('wait-note'); if (n) n.textContent = `Still working… this can take up to ${minutes} minutes.`; }, 12000);
     const history = chat.messages.map(m => ({ role: m.role, content: m.content }));
-    const p = await api('POST', `/businesses/${bid}/chat`, { messages: history }, 120000);
+    const p = await api('POST', `/businesses/${bid}/chat`, { messages: history }, timeoutMs);
     chat.messages.push({ role: 'assistant', content: p.reply && p.reply.trim() ? p.reply : '(no reply)', proposal: p });
   } catch (e) {
     chat.errorStatus = e.status;

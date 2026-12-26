@@ -327,8 +327,8 @@ def test_unreadable_retry_keeps_a_readable_first_answer():
 def test_system_prompt_has_the_correct_example_and_the_no_ref_prefix_rule():
     from agentic.spec import empty_spec
     prompt = chat.build_system_prompt(empty_spec("x"), None, [])
-    assert 'add_link            label "Owner", from "dog", to "owner"' in prompt
-    assert '(no "ref:")' in prompt and "the target goes in `to`" in prompt
+    assert '{"op":"add_link","label":"Written by","from":"crm_1a2b3c4d","to":"author"' in prompt
+    assert '(no "ref:")' in prompt and "the link target goes in `to`" in prompt
 
 
 def test_retry_does_not_spend_a_second_daily_turn():
