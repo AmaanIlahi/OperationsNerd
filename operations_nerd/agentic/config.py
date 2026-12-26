@@ -3,7 +3,7 @@ Environment configuration for the agentic CRM and the startup checks.
 
     APP_ENV=production        turns on the strict startup checks below
     DATABASE_PATH             SQLite file (default: db/operations_nerd.db next to the code)
-    LLM_PROVIDER              gemini (default) | anthropic | baseten | stub
+    LLM_PROVIDER              gemini (default) | anthropic | baseten | stub | ollama
     GEMINI_API_KEY            required in production when LLM_PROVIDER=gemini
     GEMINI_MODEL              optional (see gemini_llm.py)
     ANTHROPIC_API_KEY         required in production when LLM_PROVIDER=anthropic
@@ -11,6 +11,10 @@ Environment configuration for the agentic CRM and the startup checks.
     BASETEN_API_KEY           required in production when LLM_PROVIDER=baseten
     BASETEN_MODEL             optional, default openai/gpt-oss-120b
     BASETEN_BASE_URL          optional trusted HTTPS Baseten /v1 endpoint
+    OLLAMA_MODEL              optional, default ministral-3:8b-instruct-2512-q4_K_M (no API key)
+    OLLAMA_BASE_URL           optional, default http://127.0.0.1:11434 (loopback only)
+    OLLAMA_NUM_CTX            optional context window in tokens, default 16384; always sent
+    OLLAMA_TIMEOUT_SECONDS    optional seconds to wait for an answer, default 180
     SIGNUP_INVITE_CODE        signup is refused unless this is set and matches (or ALLOW_OPEN_SIGNUP=1)
     SESSION_SECRET            required in production, at least 32 characters
     PORT                      read by the process that starts uvicorn (see Dockerfile)
@@ -126,6 +130,15 @@ def check_environment() -> list[str]:
                 try:
                     baseten_llm.get_endpoint()
                     baseten_llm.get_model()
+                except llm.LLMError as error:
+                    problems.append(str(error))
+            if llm.get_provider() == "ollama":
+                from agentic import ollama_llm
+                try:
+                    ollama_llm.get_base_url()
+                    ollama_llm.get_model()
+                    ollama_llm.get_num_ctx()
+                    ollama_llm.get_timeout_seconds()
                 except llm.LLMError as error:
                     problems.append(str(error))
         if os.environ.get("CONFIG_AGENT_ENABLED", "").strip():
