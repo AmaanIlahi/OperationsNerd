@@ -1,5 +1,6 @@
 """Accounting basics on PostgreSQL (cash mapping, constraints, bank import, budgets, reports)."""
 import csv
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import io
 import xml.etree.ElementTree as ET
@@ -135,6 +136,18 @@ def _parse_csv(text: str) -> list[dict]:
     return out
 
 
+def _amount_cents(raw) -> int:
+    """Decimal amount text to integer cents, rounded half up on the digits as
+    written. Float multiplication misrounds e.g. 1.005 (100.49999... in
+    binary) down to 100 cents."""
+    try:
+        value = Decimal(str(raw).strip().replace(",", ""))
+    except InvalidOperation:
+        raise ValueError(f"invalid amount {raw!r}") from None
+    if not value.is_finite():
+        raise ValueError(f"invalid amount {raw!r}")
+    return int((value * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
 def _parse_ofx(text: str) -> list[dict]:
     root = ET.fromstring(text)
     out = []
@@ -147,7 +160,7 @@ def _parse_ofx(text: str) -> list[dict]:
             if tag == "FITID":
                 fitid = (child.text or "").strip()
             elif tag == "TRNAMT":
-                amt = int(round(float(child.text or "0") * 100))
+                amt = _amount_cents(child.text or "0")
             elif tag == "DTPOSTED":
                 date = (child.text or "")[:8]
                 date = f"{date[:4]}-{date[4:6]}-{date[6:8]}" if len(date) >= 8 else None
@@ -326,7 +339,7 @@ def _qif_record(fields: dict[str, str]) -> dict:
         d = f"{d[0:4]}-{d[4:6]}-{d[6:8]}"
     day(d)
     amt_raw = fields.get("T") or fields.get("U") or "0"
-    cents = int(round(float(amt_raw.replace(",", "")) * 100))
+    cents = _amount_cents(amt_raw)
     desc = fields.get("P") or fields.get("M") or "QIF transaction"
     record = {"transaction_date": ledger.day(d), "amount_minor": cents, "description": desc}
     if fields.get("N"):

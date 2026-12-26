@@ -159,3 +159,21 @@ def test_qfx_treated_like_ofx(monkeypatch):
 </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>"""
     imp = a.import_bank_file(conn, "qfx1", bank, "2026-05-01", qfx, format="qfx")
     assert imp["lines"][0]["amount_cents"] == 123
+
+def test_ofx_qif_amounts_round_half_up_without_float_error(monkeypatch):
+    # 1.005 * 100 is 100.49999... in binary, so float rounding imported 100
+    # cents instead of 101; -1.005 likewise lost a cent toward zero.
+    conn, _ = with_chart("ofx_round")
+    ensure_test_cash(conn)
+    gen = a.default_fund_id(conn)
+    bank = a.account_by_code(conn, "1000")["account_id"]
+    _map(gen, conn, monkeypatch, bank)
+    ofx = """<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><DTPOSTED>20260115</DTPOSTED><TRNAMT>1.005</TRNAMT><FITID>r1</FITID><NAME>Refund</NAME></STMTTRN>
+<STMTTRN><DTPOSTED>20260116</DTPOSTED><TRNAMT>-1.005</TRNAMT><FITID>r2</FITID><NAME>Fee</NAME></STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>"""
+    imp = a.import_bank_file(conn, "ofx-round", bank, "2026-01-16", ofx, format="ofx")
+    assert [line["amount_cents"] for line in imp["lines"]] == [101, -101]
+    qif = "D2026-01-17\nT2.675\nPInterest\n^\n"
+    imp = a.import_bank_file(conn, "qif-round", bank, "2026-01-17", qif, format="qif")
+    assert imp["lines"][0]["amount_cents"] == 268

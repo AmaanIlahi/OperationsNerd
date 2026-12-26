@@ -2,6 +2,7 @@
 
 import contextvars
 import csv
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import functools
 import hashlib
 import io
@@ -476,6 +477,18 @@ def _parse_bank_csv(csv_text: str) -> list[dict]:
     return out
 
 
+def _amount_cents(raw) -> int:
+    """Decimal amount text to integer cents, rounded half up on the digits as
+    written. Float multiplication misrounds e.g. 1.005 (100.49999... in
+    binary) down to 100 cents."""
+    try:
+        value = Decimal(str(raw).strip().replace(",", ""))
+    except InvalidOperation:
+        raise ValueError(f"invalid amount {raw!r}") from None
+    if not value.is_finite():
+        raise ValueError(f"invalid amount {raw!r}")
+    return int((value * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
 def _parse_ofx(text: str) -> list[dict]:
     """Minimal OFX 1.x STMTTRN parser (educational; no live bank API)."""
     start = text.find("<STMTTRN>")
@@ -514,7 +527,7 @@ def _parse_ofx(text: str) -> list[dict]:
         _g["_date"]("date", d)
         amt_raw = _tag("TRNAMT") or "0"
         try:
-            cents = int(round(float(amt_raw) * 100))
+            cents = _amount_cents(amt_raw)
         except ValueError:
             raise ValueError(f"invalid TRNAMT {amt_raw!r}")
         desc = _tag("NAME") or _tag("MEMO") or "OFX transaction"
@@ -563,7 +576,7 @@ def _qif_record(fields: dict[str, str]) -> dict:
         d = f"{d[0:4]}-{d[4:6]}-{d[6:8]}"
     _g["_date"]("date", d)
     amt_raw = fields.get("T") or fields.get("U") or "0"
-    cents = int(round(float(amt_raw.replace(",", "")) * 100))
+    cents = _amount_cents(amt_raw)
     desc = fields.get("P") or fields.get("M") or "QIF transaction"
     record = {"transaction_date": d, "amount_cents": cents,
               "description": _g["_clean_text"]("description", desc)}
