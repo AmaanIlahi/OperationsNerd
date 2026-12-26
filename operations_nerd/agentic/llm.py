@@ -6,7 +6,7 @@ system prompt plus chat messages. Every provider implements that one method
 (LLMClient.call_structured) and returns an LLMResult, so the agent turn,
 validator and audit trail do not care which provider answered.
 
-    LLM_PROVIDER = gemini | anthropic | baseten | stub      (default: gemini)
+    LLM_PROVIDER = gemini | anthropic | baseten | stub | ollama      (default: gemini)
 
 Provider modules are imported only when selected, so a missing SDK or key for
 one provider never affects another. Tests replace agentic.chat.run_llm.
@@ -16,7 +16,7 @@ import os
 from dataclasses import dataclass
 from typing import Protocol
 
-PROVIDERS = ("gemini", "anthropic", "baseten", "stub")
+PROVIDERS = ("gemini", "anthropic", "baseten", "stub", "ollama")
 DEFAULT_PROVIDER = "gemini"
 
 
@@ -78,7 +78,14 @@ class _BasetenClient:
         return baseten_llm.call_structured(system, messages, response_schema)
 
 
-_CLIENTS = {"gemini": _GeminiClient(), "anthropic": _AnthropicClient(), "baseten": _BasetenClient(), "stub": _StubClient()}
+class _OllamaClient:
+    def call_structured(self, system, messages, response_schema):
+        from agentic import ollama_llm
+        return ollama_llm.call_structured(system, messages, response_schema)
+
+
+_CLIENTS = {"gemini": _GeminiClient(), "anthropic": _AnthropicClient(), "baseten": _BasetenClient(), "stub": _StubClient(),
+            "ollama": _OllamaClient()}
 
 
 def get_client() -> LLMClient:
