@@ -31,6 +31,10 @@ class LLMResult:
     input_tokens: int | None
     output_tokens: int | None
     latency_ms: int
+    # The provider's own timing breakdown, for the turn log; None when it reports none.
+    load_ms: int | None = None
+    prompt_ms: int | None = None
+    generation_ms: int | None = None
 
 
 class LLMClient(Protocol):

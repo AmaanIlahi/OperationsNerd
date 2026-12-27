@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agentic import chat, config, llm, ollama_llm as provider
+from agentic.operations import apply_each, REF_PATTERN
+from agentic.spec import empty_spec
 
 
 def answer(**changes):
@@ -57,7 +59,7 @@ class OllamaProviderTests(unittest.TestCase):
         # A dead proxy proves that requests ignore the proxy environment.
         self.settings = patch.dict(os.environ, {"LLM_PROVIDER": "ollama", "OLLAMA_BASE_URL": self.url,
             "OLLAMA_MODEL": "", "OLLAMA_NUM_CTX": "",
-            "OLLAMA_TIMEOUT_SECONDS": "", "HTTP_PROXY": "http://127.0.0.1:9",
+            "OLLAMA_TIMEOUT_SECONDS": "", "OLLAMA_KEEP_ALIVE": "", "HTTP_PROXY": "http://127.0.0.1:9",
             "NO_PROXY": ""})
         self.settings.start()
         self.reply(200, answer())
@@ -87,9 +89,67 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertNotIn("authorization", {name.lower() for name in headers})
         self.assertEqual(payload["model"], "ministral-3:8b-instruct-2512-q4_K_M")
         self.assertEqual([m["role"] for m in payload["messages"]], ["system", "user"])
-        self.assertEqual(payload["format"], provider.typed_schema(chat.RESPONSE_SCHEMA))
+        self.assertEqual(payload["format"], provider._ollama_schema(chat.RESPONSE_SCHEMA))
+        self.assertEqual((payload["keep_alive"], payload["options"]["temperature"]), ("30m", 0))
         self.assertEqual((payload["stream"], payload["truncate"], payload["shift"]), (False, False, False))
         self.assertEqual(payload["options"]["num_ctx"], 16384)
+
+    def test_a_new_entity_type_must_have_a_ref(self):
+        def create(schema):
+            options = schema["properties"]["operations"]["items"]["anyOf"]
+            return next(o for o in options if o["properties"]["op"]["const"] == "create_entity_type")
+
+        self.call()
+        sent = create(FakeOllama.requests[0][2]["format"])
+        self.assertIn("ref", sent["required"])
+        self.assertEqual(sent["properties"]["ref"]["type"], "string")
+        self.assertEqual(sent["properties"]["ref"]["pattern"], REF_PATTERN)
+        # Other providers and the validator still treat it as optional.
+        self.assertNotIn("ref", create(provider.typed_schema(chat.RESPONSE_SCHEMA))["required"])
+        self.assertEqual(apply_each(empty_spec("x"), [{"op": "create_entity_type", "label": "Dog"}])["rejected"], [])
+
+    def test_new_fields_are_optional_but_existing_ones_can_be_made_required(self):
+        def properties(schema, name):
+            options = schema["properties"]["operations"]["items"]["anyOf"]
+            return next(o for o in options if o["properties"]["op"]["const"] == name)["properties"]
+
+        self.call()
+        sent = FakeOllama.requests[0][2]["format"]
+        self.assertNotIn("required", properties(sent, "add_field"))
+        self.assertIn("required", properties(sent, "update_field"))
+        # Only Ollama's copy loses it.
+        self.assertIn("required", properties(provider.typed_schema(chat.RESPONSE_SCHEMA), "add_field"))
+
+    def test_keep_alive_comes_from_env(self):
+        for raw, sent in (("10m", "10m"), ("1h30m", "1h30m"), (" 45s ", "45s"), ("300", 300), ("0", 0), ("-1", -1)):
+            with patch.dict(os.environ, {"OLLAMA_KEEP_ALIVE": raw}):
+                self.call()
+            self.assertEqual(FakeOllama.requests[-1][2]["keep_alive"], sent, raw)
+        FakeOllama.requests = []
+        for raw in ("forever", "-2", "-5m", "1.5h", "30 m", "0m", "007"):
+            with patch.dict(os.environ, {"OLLAMA_KEEP_ALIVE": raw}):
+                self.assert_fails("OLLAMA_KEEP_ALIVE")
+        self.assertEqual(FakeOllama.requests, [])
+
+    def test_timing_breakdown_is_reported_in_milliseconds(self):
+        self.reply(200, answer(load_duration=2_500_000_000, prompt_eval_duration=1_000_000, eval_duration=7_999_999))
+        result = self.call()
+        self.assertEqual((result.load_ms, result.prompt_ms, result.generation_ms), (2500, 1, 7))
+        self.reply(200, answer(load_duration="slow", eval_duration=-1))
+        result = self.call()
+        self.assertEqual((result.load_ms, result.prompt_ms, result.generation_ms), (None, None, None))
+
+    def test_page_wait_outlasts_both_model_calls(self):
+        self.assertEqual(chat.client_timeout_ms(), (2 * (180 + 45) + 30) * 1000)
+        with patch.dict(os.environ, {"OLLAMA_TIMEOUT_SECONDS": "600"}):
+            self.assertGreater(chat.client_timeout_ms(), 2 * 600 * 1000)
+        with patch.dict(os.environ, {"OLLAMA_TIMEOUT_SECONDS": "1"}):
+            self.assertEqual(chat.client_timeout_ms(), (2 * 46 + 30) * 1000)
+        with patch.dict(os.environ, {"OLLAMA_TIMEOUT_SECONDS": "9999999"}):
+            self.assertEqual(chat.client_timeout_ms(), 2**31 - 1)
+        for settings in ({"OLLAMA_TIMEOUT_SECONDS": "soon"}, {"LLM_PROVIDER": "gemini"}, {"LLM_PROVIDER": "nope"}):
+            with patch.dict(os.environ, settings):
+                self.assertEqual(chat.client_timeout_ms(), 120000, settings)
 
     def test_model_and_context_come_from_env(self):
         with patch.dict(os.environ, {"OLLAMA_MODEL": "other:7b", "OLLAMA_NUM_CTX": "32768"}):
@@ -152,7 +212,7 @@ class OllamaProviderTests(unittest.TestCase):
             self.assert_fails("did not answer within 1 seconds.*OLLAMA_TIMEOUT_SECONDS")
 
     def test_bad_settings_are_rejected(self):
-        for name, value in (("OLLAMA_NUM_CTX", "0"), ("OLLAMA_NUM_CTX", "8k"), ("OLLAMA_MODEL", "bad model"),
+        for name, value in (("OLLAMA_NUM_CTX", "0"), ("OLLAMA_KEEP_ALIVE", "soon"), ("OLLAMA_NUM_CTX", "8k"), ("OLLAMA_MODEL", "bad model"),
                             ("OLLAMA_TIMEOUT_SECONDS", "0"), ("OLLAMA_TIMEOUT_SECONDS", "1.5")):
             with patch.dict(os.environ, {name: value}):
                 self.assert_fails(name)
@@ -165,6 +225,8 @@ class OllamaProviderTests(unittest.TestCase):
             self.assertEqual(config.check_environment(), [])
             with patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://example.com"}):
                 self.assertTrue(any("OLLAMA_BASE_URL" in p for p in config.check_environment()))
+            with patch.dict(os.environ, {"OLLAMA_KEEP_ALIVE": "soon"}):
+                self.assertTrue(any("OLLAMA_KEEP_ALIVE" in p for p in config.check_environment()))
         with patch.dict(os.environ, {"LLM_PROVIDER": ""}):
             self.assertEqual(llm.get_provider(), "gemini")
 

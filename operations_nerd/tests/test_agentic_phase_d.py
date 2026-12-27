@@ -93,6 +93,14 @@ def test_app_page_never_builds_html_from_strings():
     assert "innerHTML" not in served
 
 
+def test_app_page_waits_as_long_as_the_server_says():
+    html = open(os.path.join(APP_DIR, "index.html"), encoding="utf-8").read()
+    send = html[html.index("async function sendChat"):html.index("// ---------- proposal card")]
+    assert "await chatTimeoutMs()" in send and "{ messages: history }, timeoutMs)" in send
+    assert "120000" not in send and "up to a minute" not in send
+    assert "'/chat/settings'" in html
+
+
 # ---------- link values ----------
 
 def test_link_value_roundtrip_and_display():
