@@ -154,6 +154,15 @@ class CountTests(AdjustmentCase):
                                 (down["adjustment_id"],)).fetchone()
         self.assertEqual(dict(row), dict(kind="count", recorded=10, counted=7, quantity=-3, reason="cycle count"))
 
+    def test_count_may_carry_a_note(self):
+        self.open(self.item, 10)
+        noted = stock.count_stock(self.conn, self.item, 7, "cycle count", "count-1", location_id=self.loc, note="top shelf blocked")
+        same = stock.count_stock(self.conn, self.item, 7, "cycle count", "count-2", location_id=self.loc, note="second pass")
+        plain = stock.count_stock(self.conn, self.item, 7, "cycle count", "count-3", location_id=self.loc)
+        self.assertEqual([r["note"] for r in (noted, same, plain)], ["top shelf blocked", "second pass", None])
+        rows = self.conn.execute("SELECT quantity,note FROM logistics.stock_adjustments ORDER BY id").fetchall()
+        self.assertEqual([(r["quantity"], r["note"]) for r in rows], [(-3, "top shelf blocked"), (0, "second pass"), (0, None)])
+
     def test_count_matching_the_ledger_is_recorded_without_a_movement(self):
         self.open(self.item, 4)
         result = stock.count_stock(self.conn, self.item, 4, "cycle count", "count-1", location_id=self.loc)
@@ -212,6 +221,9 @@ class CountTests(AdjustmentCase):
             (ValidationError, count(self.item, "7")),
             (ValidationError, count(self.item, 7, "  ")),
             (ValidationError, count(self.item, 7, None)),
+            (ValidationError, count(self.item, 7, note="")),
+            (ValidationError, count(self.item, 7, note="  ")),
+            (ValidationError, count(self.item, 7, note=5)),
             (ValidationError, count(self.serum, 5)),                      # tracked item needs a lot
             (ValidationError, count(self.item, 7, lot_id=a)),             # untracked item takes none
             (ValidationError, count(self.serum, 5, lot_id=other_lot)),    # another item's lot
@@ -223,6 +235,39 @@ class CountTests(AdjustmentCase):
         ]:
             with self.subTest(error=error.__name__):
                 self.refused(error, call)
+
+
+class HeldQuantityTests(AdjustmentCase):
+    """adjustment_position reads held stock two ways: from reservations for a whole
+    item, and from lot allocations plus shipments for a lot. They must agree."""
+
+    def held(self, item, lot_id=None):
+        return self.conn.execute("SELECT held FROM logistics.adjustment_position(%s,%s,%s)",
+                                 (item, self.loc, lot_id)).fetchone()["held"]
+
+    def compare(self, lots):
+        """Reserve 9 and ship 6, untracked and across the given lots; compare held at each step."""
+        self.open(self.item, sum(lots))
+        ids = [self.receive_lot(self.serum, q, f"L{n}", f"2027-0{n}-28") for n, q in enumerate(lots, 1)]
+        def check(expected):
+            self.assertEqual(self.held(self.item), expected, "untracked item")
+            self.assertEqual(sum(self.held(self.serum, lot) for lot in ids), expected, "tracked item, by lot")
+            self.assertEqual(self.held(self.serum), expected, "tracked item, as a whole")
+        check(0)
+        reservations = [self.reserve(item, 9, as_of="2026-12-15")["reservation_id"] for item in (self.item, self.serum)]
+        check(9)
+        for rid in reservations:
+            stock.ship(self.conn, rid, 6, self.key("ship"), "2026-12-15")
+        check(3)
+        for rid in reservations:
+            stock.release(self.conn, rid, self.key("release"))
+        check(0)
+
+    def test_held_is_the_same_tracked_or_untracked_after_a_partial_shipment(self):
+        self.compare([13])
+
+    def test_held_is_the_same_when_the_reservation_spans_two_lots(self):
+        self.compare([5, 8])   # reserves 5 + 4, ships 5 + 1
 
 
 class WriteOffTests(AdjustmentCase):
@@ -286,6 +331,7 @@ class WriteOffTests(AdjustmentCase):
             (ValidationError, wo(self.item, 1, "Damaged")),
             (ValidationError, wo(self.item, 1, None)),
             (ValidationError, wo(self.item, 1, note="")),
+            (ValidationError, wo(self.item, 1, note="  ")),
             (ValidationError, wo(self.item, 1, note=5)),
             (ValidationError, wo(self.serum, 1)),                       # tracked item needs a lot
             (ValidationError, wo(self.item, 1, lot_id=a)),
@@ -299,11 +345,12 @@ class WriteOffTests(AdjustmentCase):
 class ReplayTests(AdjustmentCase):
     def test_count_replay_returns_the_saved_result_and_writes_nothing(self):
         self.open(self.item, 10)
-        first = stock.count_stock(self.conn, self.item, 7, "cycle count", "count-1", location_id=self.loc)
+        first = stock.count_stock(self.conn, self.item, 7, "cycle count", "count-1", location_id=self.loc, note="aisle 3")
         stock.receive(self.conn, self.item, 3, "po-1", self.key("receive"), location_id=self.loc)
         before = self.snapshot()
         with self.newconn() as other:
-            self.assertEqual(stock.count_stock(other, self.item, 7, "cycle count", "count-1", location_id=self.loc), first)
+            self.assertEqual(stock.count_stock(other, self.item, 7, "cycle count", "count-1",
+                                               location_id=self.loc, note="aisle 3"), first)
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.summary(self.item)["on_hand"], 10)   # 7 counted + 3 received; not recounted
 
@@ -323,6 +370,7 @@ class ReplayTests(AdjustmentCase):
             lambda: stock.count_stock(self.conn, self.item, 8, "cycle count", "count-1", location_id=self.loc),
             lambda: stock.count_stock(self.conn, self.item, 7, "recount", "count-1", location_id=self.loc),
             lambda: stock.count_stock(self.conn, self.item, 7, "cycle count", "count-1", location_id=self.dock),
+            lambda: stock.count_stock(self.conn, self.item, 7, "cycle count", "count-1", location_id=self.loc, note="x"),
             lambda: stock.write_off(self.conn, self.item, 2, "damaged", "wo-1", location_id=self.loc),
             lambda: stock.write_off(self.conn, self.item, 1, "lost", "wo-1", location_id=self.loc),
             lambda: stock.write_off(self.conn, self.item, 1, "damaged", "wo-1", location_id=self.loc, note="x"),
@@ -348,6 +396,13 @@ class RawSqlTests(AdjustmentCase):
         self.raw_adjustment(recorded=10, counted=8, quantity=-2)
         self.raw_adjustment(kind="write_off", recorded=8, quantity=-1, reason="lost")
         self.assertEqual(self.summary(self.item)["on_hand"], 7)
+
+    def test_a_count_note_is_accepted_but_not_blank(self):
+        self.raw_adjustment(recorded=10, counted=8, quantity=-2, note="recounted twice")
+        for note in ("", "  "):
+            with self.subTest(note=note):
+                self.rejected(psycopg.errors.CheckViolation, lambda: self.raw_adjustment(
+                    recorded=8, counted=7, quantity=-1, note=note))
 
     def test_unknown_movement_type_is_rejected(self):
         self.rejected(psycopg.errors.CheckViolation, lambda: self.raw(

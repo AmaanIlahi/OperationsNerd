@@ -264,7 +264,7 @@ class RawStockRuleTests(PostgresCase):
         self.opening(100)                                                    # so the on-hand trigger is not what rejects
         rid=self.raw(self.reservation(50))["id"]
         sign=self.check("stock_movements","(quantity < 0)")
-        for quantity,kind,reservation in ((0,"opening",None),(-5,"opening",None),(5,"shipment",rid),(0,"shipment",rid),(5,"adjustment",None)):
+        for quantity,kind,reservation in ((0,"opening",None),(-5,"opening",None),(5,"shipment",rid),(0,"shipment",rid),(5,"gift",None)):
             self.rejected(CheckViolation,sign,self.move(quantity,kind,reservation=reservation))
         self.opening(5)
         self.assertEqual(stock.on_hand(self.conn,self.item),105)

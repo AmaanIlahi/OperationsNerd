@@ -20,7 +20,7 @@ CREATE TABLE stock_adjustments (
  FOREIGN KEY(item_id,lot_id) REFERENCES stock_lots(item_id,id),
  UNIQUE(id,item_id,location_id),
  CONSTRAINT stock_adjustment_count CHECK((kind='count')=(counted IS NOT NULL)
-  AND (kind<>'count' OR (counted=recorded+quantity AND note IS NULL))),
+  AND (kind<>'count' OR counted=recorded+quantity)),
  CONSTRAINT stock_adjustment_write_off CHECK(kind<>'write_off'
   OR (quantity<0 AND reason IN ('damaged','lost','expired','other')))
 );

@@ -660,7 +660,7 @@ def _adjustment(c, *, kind, item_id, location_id, lot_id, recorded, change, reas
     return aid, mid
 
 
-def count_stock(conn, item_id, counted, reason, idempotency_key, *, location_id=None, lot_id=None):
+def count_stock(conn, item_id, counted, reason, idempotency_key, *, location_id=None, lot_id=None, note=None):
     """Record a physical count; one adjustment movement books any difference.
 
     A count that matches the ledger is still recorded, with no movement. Refused
@@ -668,9 +668,12 @@ def count_stock(conn, item_id, counted, reason, idempotency_key, *, location_id=
     location): release or ship those first.
     """
     _int("item_id", item_id); _nonnegative("counted", counted); _text("reason", reason)
+    if note is not None:
+        _text("note", note)
     if lot_id is not None:
         _int("lot_id", lot_id)
-    payload = dict(item_id=item_id, counted=counted, reason=reason, location_id=location_id, lot_id=lot_id)
+    payload = dict(item_id=item_id, counted=counted, reason=reason, note=note,
+                   location_id=location_id, lot_id=lot_id)
     def work(c):
         loc = _location(c, location_id)
         _lock_resources(c, [(item_id, loc)])
@@ -681,9 +684,9 @@ def count_stock(conn, item_id, counted, reason, idempotency_key, *, location_id=
         change = counted - hand
         aid, mid = _adjustment(c, kind="count", item_id=item_id, location_id=loc, lot_id=lot_id,
                                recorded=hand, change=change, reason=reason, key=idempotency_key,
-                               counted=counted)
+                               counted=counted, note=note)
         return dict(adjustment_id=aid, movement_id=mid, item_id=item_id, location_id=loc, lot_id=lot_id,
-                    counted=counted, recorded=hand, difference=change, reserved=held, reason=reason)
+                    counted=counted, recorded=hand, difference=change, reserved=held, reason=reason, note=note)
     return run_command(conn, "stock.count_stock", idempotency_key, payload, work)
 
 
