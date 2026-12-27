@@ -360,7 +360,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(restored['stock'][0]['on_hand'], 4)
         self.assertEqual(len(restored['submitted_orders']), 1)
         with d.raw_postgres_conn() as conn:
-            self.assertEqual(conn.execute('SELECT count(*) FROM logistics.schema_migrations').fetchone()[0], 3)
+            self.assertEqual(conn.execute('SELECT count(*) FROM logistics.schema_migrations').fetchone()[0], len(list(migrate.MIGRATIONS.glob('*.sql'))))
         lifecycle.disable(self.aid, self.bid)
         with self.assertRaises(HTTPException) as error:
             lifecycle.approve(self.aid, self.bid, proposal['id'])

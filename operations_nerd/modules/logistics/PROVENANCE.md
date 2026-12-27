@@ -64,6 +64,27 @@ wrap them inside an already active approval transaction. Define the host approva
 state transition around command execution explicitly; do not publish module-ready
 state until migrations and authoritative binding validation have completed.
 
+## Forward migrations
+
+Later migrations are new files that `migrate.py` applies in name order after
+the three pinned ones. Each one's SHA-256 is recorded in
+`logistics.schema_migrations` when it is applied, and a later change to an
+applied file is refused. They are not added to `source-checksums.json`, which
+pins only the three original copies.
+
+- `202612150001_stock_adjustments.sql` (Jasmeet, `jasmeet/inventory-adjustments`,
+  15 December 2026): stock count corrections and write-offs for
+  `stock.count_stock` and `stock.write_off`. Adds the immutable
+  `stock_adjustments` table and `stock_movements.adjustment_id`. Replaces the
+  original unnamed movement-type CHECK (found by its definition; the migration
+  stops unless exactly one matches) with `stock_movement_type_quantity`, which
+  adds `adjustment` (nonzero) and `write_off` (negative). Triggers require each
+  adjustment to start from the ledger quantity and never take reserved stock at
+  its location, per lot when tracked. Write-off reasons are fixed to damaged,
+  lost, expired and other. A nonzero adjustment commits only with exactly one
+  matching movement. Held and expired lots can be written off; their reserved
+  units cannot. No accounting rows are written.
+
 ## Verification
 
 The reused database/purchasing/stock acceptance tests are copied from the same
