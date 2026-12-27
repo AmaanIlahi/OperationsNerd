@@ -84,6 +84,24 @@ pins only the three original copies.
   lost, expired and other. A nonzero adjustment commits only with exactly one
   matching movement. Held and expired lots can be written off; their reserved
   units cannot. No accounting rows are written.
+- `202612150002_stock_transfers_returns.sql` (Jasmeet,
+  `jasmeet/inventory-transfers-returns`, 15 December 2026): transfers between
+  locations and customer returns for `stock.transfer_stock` and
+  `stock.customer_return`. Adds the immutable `stock_transfers` and
+  `customer_returns` tables, `stock_movements.transfer_id` and `return_id`, and
+  `stock_adjustments.return_id`. Drops and re-adds `stock_movement_type_quantity`
+  (from 202612150001) with `transfer_out` (negative), `transfer_in` (positive) and
+  `return` (positive). A transfer needs two different locations and commits only
+  with exactly its two legs: the same item, lot and quantity out of the source
+  and into the destination, so total stock and the lot's number and expiry are
+  unchanged. It never takes reserved stock at the source, per lot when tracked,
+  checked on the transfer row and again on the outgoing leg. A return belongs to
+  one line of a dispatched shipment, matches that line's item, names a lot
+  exactly when the item is tracked, and never exceeds what the line shipped of
+  that lot less earlier returns, checked under the item lock. It commits only
+  with its one `return` movement. A damaged return also commits with exactly one
+  `damaged` write-off of the same units, written after they are booked in and
+  checked by 202612150001's write-off guards. No accounting rows are written.
 
 ## Verification
 
