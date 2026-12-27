@@ -717,3 +717,134 @@ def write_off(conn, item_id, quantity, reason, idempotency_key, *, location_id=N
         return dict(adjustment_id=aid, movement_id=mid, item_id=item_id, location_id=loc, lot_id=lot_id,
                     written_off=quantity, reason=reason, note=note, on_hand=hand - quantity, reserved=held)
     return run_command(conn, "stock.write_off", idempotency_key, payload, work)
+
+
+# Transfers between locations and customer returns (forward migration 202612150002).
+
+RETURN_CONDITIONS = ("resellable", "damaged")
+
+
+def _lot_identity(c, lot_id):
+    if lot_id is None:
+        return None, None
+    row = _row(c, "SELECT lot_number,expiry_date FROM logistics.stock_lots WHERE id=%s", (lot_id,))
+    return row["lot_number"], row["expiry_date"]
+
+
+def transfer_stock(conn, item_id, quantity, from_location_id, to_location_id, idempotency_key,
+                   *, lot_id=None, note=None):
+    """Move unreserved stock of one item (one lot, if tracked) to another location.
+
+    One transaction books a transfer_out at the source and a transfer_in at the
+    destination, so total stock is unchanged. The lot keeps its number and
+    expiry. Held and expired lots can be moved; reserved units cannot.
+    """
+    for name, value in (("item_id", item_id), ("quantity", quantity),
+                        ("from_location_id", from_location_id), ("to_location_id", to_location_id)):
+        _int(name, value)
+    if from_location_id == to_location_id:
+        raise ValidationError("a transfer needs two different locations")
+    if note is not None:
+        _text("note", note)
+    if lot_id is not None:
+        _int("lot_id", lot_id)
+    payload = dict(item_id=item_id, quantity=quantity, from_location_id=from_location_id,
+                   to_location_id=to_location_id, lot_id=lot_id, note=note)
+    def work(c):
+        _lock_resources(c, [(item_id, from_location_id), (item_id, to_location_id)])
+        _adjustment_lot(c, item_id, lot_id)
+        hand, held = _position(c, item_id, from_location_id, lot_id)
+        if quantity > hand - held:
+            raise InsufficientStock("transfer exceeds unreserved stock at the source")
+        tid = _id(c, """INSERT INTO logistics.stock_transfers
+            (item_id,from_location_id,to_location_id,lot_id,quantity,note,request_key)
+            VALUES(%s,%s,%s,%s,%s,%s,%s)""",
+            (item_id, from_location_id, to_location_id, lot_id, quantity, note, idempotency_key))
+        legs = {}
+        for kind, loc, change in (("transfer_out", from_location_id, -quantity), ("transfer_in", to_location_id, quantity)):
+            legs[kind] = _id(c, """INSERT INTO logistics.stock_movements
+                (item_id,location_id,quantity,movement_type,source_ref,request_key,lot_id,transfer_id)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (item_id, loc, change, kind, f"transfer:{tid}", idempotency_key, lot_id, tid))
+        lot_number, expiry = _lot_identity(c, lot_id)
+        return dict(transfer_id=tid, item_id=item_id, lot_id=lot_id, lot_number=lot_number, expiry_date=expiry,
+                    quantity=quantity, from_location_id=from_location_id, to_location_id=to_location_id,
+                    out_movement_id=legs["transfer_out"], in_movement_id=legs["transfer_in"], note=note,
+                    source_on_hand=hand - quantity, source_reserved=held)
+    return run_command(conn, "stock.transfer_stock", idempotency_key, payload, work)
+
+
+def _returnable(c, shipment_line_id, lot_id):
+    """Units the shipment line shipped and units already returned, for the lot when tracked."""
+    row = _row(c, "SELECT shipped,returned FROM logistics.customer_return_position(%s,%s)", (shipment_line_id, lot_id))
+    return row["shipped"], row["returned"]
+
+
+def customer_return(conn, shipment_line_id, quantity, condition, idempotency_key,
+                    *, location_id=None, lot_id=None, note=None):
+    """Take back units from a line of a dispatched shipment.
+
+    "resellable": the units go back into available stock at location_id, which
+    is required. "damaged": the return is recorded and the same units are
+    written off in the same transaction, with reason "damaged" and write_off's
+    rules, at location_id or, if omitted, the location the line shipped from.
+    A lot-tracked item names the lot that came back. At most what the line
+    shipped (of that lot) less earlier returns can come back.
+    """
+    _int("shipment_line_id", shipment_line_id); _int("quantity", quantity)
+    if not isinstance(condition, str) or condition not in RETURN_CONDITIONS:
+        raise ValidationError("condition must be one of: " + ", ".join(RETURN_CONDITIONS))
+    if location_id is not None:
+        _int("location_id", location_id)
+    elif condition == "resellable":
+        raise ValidationError("location_id is required for a resellable return")
+    if lot_id is not None:
+        _int("lot_id", lot_id)
+    if note is not None:
+        _text("note", note)
+    payload = dict(shipment_line_id=shipment_line_id, quantity=quantity, condition=condition,
+                   location_id=location_id, lot_id=lot_id, note=note)
+    def work(c):
+        line = _row(c, """SELECT l.shipment_id,r.item_id,r.location_id FROM logistics.shipment_lines l
+            JOIN logistics.stock_reservations r ON r.id=l.reservation_id WHERE l.id=%s""", (shipment_line_id,))
+        if line is None:
+            raise NotFound("shipment line not found")
+        item_id = line["item_id"]
+        loc = location_id if location_id is not None else line["location_id"]
+        _lock_resources(c, [(item_id, loc)])
+        if not _row(c, "SELECT 1 FROM logistics.shipment_dispatches WHERE shipment_id=%s", (line["shipment_id"],)):
+            raise Conflict("shipment has not been dispatched")
+        _adjustment_lot(c, item_id, lot_id)
+        shipped, returned = _returnable(c, shipment_line_id, lot_id)
+        if shipped == 0:
+            raise ValidationError("that lot was not shipped on this shipment line")
+        if quantity > shipped - returned:
+            raise InsufficientStock("return exceeds what the line shipped less earlier returns")
+        rid = _id(c, """INSERT INTO logistics.customer_returns
+            (shipment_line_id,item_id,location_id,lot_id,quantity,condition,note,request_key)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (shipment_line_id, item_id, loc, lot_id, quantity, condition, note, idempotency_key))
+        mid = _id(c, """INSERT INTO logistics.stock_movements
+            (item_id,location_id,quantity,movement_type,source_ref,request_key,lot_id,return_id)
+            VALUES(%s,%s,%s,'return',%s,%s,%s,%s)""",
+            (item_id, loc, quantity, f"return:{rid}", idempotency_key, lot_id, rid))
+        aid = wid = None
+        if condition == "damaged":
+            # write_off's rules, applied by its database guard: start from the ledger
+            # quantity, which now includes the returned units, and take no reserved stock.
+            hand, _ = _position(c, item_id, loc, lot_id)
+            aid = _id(c, """INSERT INTO logistics.stock_adjustments
+                (kind,item_id,location_id,lot_id,recorded,quantity,reason,note,request_key,return_id)
+                VALUES('write_off',%s,%s,%s,%s,%s,'damaged',%s,%s,%s)""",
+                (item_id, loc, lot_id, hand, -quantity, note, idempotency_key, rid))
+            wid = _id(c, """INSERT INTO logistics.stock_movements
+                (item_id,location_id,quantity,movement_type,source_ref,request_key,lot_id,adjustment_id)
+                VALUES(%s,%s,%s,'write_off',%s,%s,%s,%s)""",
+                (item_id, loc, -quantity, f"write_off:{aid}", idempotency_key, lot_id, aid))
+        lot_number, expiry = _lot_identity(c, lot_id)
+        return dict(return_id=rid, shipment_id=line["shipment_id"], shipment_line_id=shipment_line_id,
+                    item_id=item_id, location_id=loc, lot_id=lot_id, lot_number=lot_number, expiry_date=expiry,
+                    quantity=quantity, condition=condition, note=note, movement_id=mid,
+                    adjustment_id=aid, write_off_movement_id=wid,
+                    shipped=shipped, returned=returned + quantity, still_returnable=shipped - returned - quantity)
+    return run_command(conn, "stock.customer_return", idempotency_key, payload, work)
