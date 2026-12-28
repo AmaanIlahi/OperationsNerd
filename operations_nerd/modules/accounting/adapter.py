@@ -325,6 +325,11 @@ def report_cash_flow(account_id, business_id, bindings, from_date, to_date):
     return _read_reports(account_id, business_id, bindings, basics.cash_flow_statement, from_date, to_date)
 
 
+def report_journal_csv(account_id, business_id, bindings, from_date, to_date, account_filter=None):
+    return _read_reports(account_id, business_id, bindings, basics.journal_csv,
+                         from_date, to_date, account_id=account_filter)
+
+
 def report_expenses(account_id, business_id, bindings, from_date, to_date):
     return _read_reports(account_id, business_id, bindings, basics.expense_report, from_date, to_date)
 
