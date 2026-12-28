@@ -1,7 +1,11 @@
 # SQLite database
 operations_nerd/db/operations_nerd.db
 *.db
+*.db-wal
+*.db-shm
 *.sqlite3
+# Automatic backups taken before a module's schema migration (e.g. modules/hr/migrate.py, modules/accounting/migrate.py)
+*.bak
 
 # Python
 __pycache__/
@@ -18,6 +22,8 @@ ENV/
 
 # Secrets
 .env
+.env.local
+.local/
 
 # OS / editor
 .DS_Store
