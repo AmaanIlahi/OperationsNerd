@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 from psycopg.types.json import Jsonb
 
-from . import admin, ledger
+from . import admin, journal_export, ledger
 from .errors import AccountingError, Conflict, Forbidden, NotFound
 
 
@@ -285,6 +285,37 @@ def cash_flow_statement(conn, start_date, end_date) -> dict:
     ending = sum(r["balance_minor"] for r in ledger.accounts(conn, end) if r["role"] == "cash")
     return {"start_date": start, "end_date": end, "cash_in_minor": inflows, "cash_out_minor": outflows,
             "net_cash_minor": inflows - outflows, "ending_cash_minor": ending}
+
+
+def journal_csv(conn, start_date, end_date, account_id: int | None = None) -> dict:
+    """General-ledger export: one row per journal line in the date range.
+
+    Amounts stay exact integer minor units; the payload carries debit and
+    credit totals so a caller can verify the export balances before use.
+    """
+    start, end = ledger.day(start_date), ledger.day(end_date)
+    if end < start:
+        raise AccountingError("Journal export end date cannot precede start date")
+    params: list = [start, end]
+    account_sql = ""
+    if account_id is not None:
+        ledger.one(conn, "SELECT id FROM accounting.accounts WHERE id=%s",
+                   (account_id,), "Account")
+        account_sql = " AND l.account_id=%s"
+        params.append(account_id)
+    rows = [dict(row) for row in conn.execute(f"""SELECT e.id AS entry_id,e.entry_date,
+        e.memo,e.source,e.source_ref,l.line_no,a.code AS account_code,
+        a.name AS account_name,f.code AS fund_code,l.debit_minor,l.credit_minor
+        FROM accounting.journal_entries e
+        JOIN accounting.journal_lines l ON l.entry_id=e.id
+        JOIN accounting.accounts a ON a.id=l.account_id
+        JOIN accounting.funds f ON f.id=l.fund_id
+        WHERE e.entry_date BETWEEN %s AND %s{account_sql}
+        ORDER BY e.entry_date,e.id,l.line_no""", params)]
+    return {"start_date": start, "end_date": end, "account_id": account_id,
+            "filename": f"journal-{start.isoformat()}-to-{end.isoformat()}.csv",
+            "csv": journal_export.render_journal_csv(rows),
+            **journal_export.summarise_journal_rows(rows)}
 
 
 def expense_report(conn, start_date, end_date) -> dict:

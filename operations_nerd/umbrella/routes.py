@@ -173,6 +173,17 @@ def accounting_cash_flow(business_id: int, request: Request, from_date: str, to_
     return _call(adapter.report_cash_flow, account["id"], business_id, bindings, from_date, to_date)
 
 
+@router.get("/accounting/reports/journal.csv")
+def accounting_journal_csv(business_id: int, request: Request, from_date: str, to_date: str,
+                           account_id: int | None = None):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_journal_csv, account["id"], business_id, bindings,
+                 from_date, to_date, account_filter=account_id)
+
+
 @router.get("/accounting/reports/expenses")
 def accounting_expenses(business_id: int, request: Request, from_date: str, to_date: str):
     from umbrella import registry
