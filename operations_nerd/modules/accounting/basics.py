@@ -337,7 +337,6 @@ def _qif_record(fields: dict[str, str]) -> dict:
     d = fields.get("D", "")
     if len(d) == 8 and d.isdigit():
         d = f"{d[0:4]}-{d[4:6]}-{d[6:8]}"
-    day(d)
     amt_raw = fields.get("T") or fields.get("U") or "0"
     cents = _amount_cents(amt_raw)
     desc = fields.get("P") or fields.get("M") or "QIF transaction"
