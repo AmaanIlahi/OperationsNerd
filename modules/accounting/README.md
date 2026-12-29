@@ -62,7 +62,9 @@ back out of the journal, never out of a document row.
 
 **Money is whole cents in INTEGER columns**, everywhere, in and out: no amount
 is ever a float, so no sum ever drifts. A line's `amount_cents` is
-`quantity * unit_price_cents` with an integer quantity, so nothing rounds.
+`quantity * unit_price_cents` rounded half up to the nearest cent; `quantity`
+itself may be fractional (up to four decimal places) and is stored as an exact
+REAL, not as a money amount.
 Amounts are capped at `MAX_CENTS` (100 billion in whole currency), far above any
 small business's numbers, so every sum stays inside SQLite's 64-bit integers.
 
@@ -114,7 +116,7 @@ and memos at `MAX_LONG_TEXT` (2000), and one entry or document at `MAX_LINES`
 | `acct_journal_lines` | the debits and credits | immutable; exactly one of `debit_cents`/`credit_cents` is positive and the other 0; the account must be active; `line_no` unique per entry; written before their entry (so the entry's trigger can check them) and refused once the entry exists |
 | `acct_customers`, `acct_suppliers` | who we invoice and who bills us | `name` unique (case-insensitively); `payment_terms_days` 0..3650; never deleted (deactivated instead) |
 | `acct_invoices` | invoices | `invoice_number` unique per customer; `due_date` on or after `issue_date`; born `draft` with no entry and nothing paid; status moves forward only; `total_cents` equals the sum of its lines; a non-draft, non-void invoice has an entry whose receivable debit equals its total; `paid` exactly when payments equal the total; `void` needs a `void_entry_id` reversing its entry (unless it never had one) and no money paid; never deleted |
-| `acct_invoice_lines` | invoice line items | immutable; `amount_cents = quantity * unit_price_cents`; `quantity` 1..`MAX_QUANTITY`; the account must be an income account; `line_no` unique per invoice; insertable only while the invoice is a draft |
+| `acct_invoice_lines` | invoice line items | immutable; `amount_cents` is `quantity * unit_price_cents` rounded half up to cents (CHECK uses scaled integer math on `quantity`); `quantity` 0..`MAX_QUANTITY` (exclusive 0), up to 4 decimal places; the account must be an income account; `line_no` unique per invoice; insertable only while the invoice is a draft |
 | `acct_invoice_payments` | money received | immutable; the invoice must be `sent` (not draft, void or already settled); the total paid can't exceed the invoice; `payment_date` on or after the invoice's entry date; the deposit account must be an asset account that isn't the receivables control account; its entry's credit equals the amount |
 | `acct_bills`, `acct_bill_lines`, `acct_bill_payments` | the same, the other way round | `bill_number` unique per supplier; bill lines must be expense accounts and never the payables control account; a payment's source account is an asset account that isn't payables |
 | `module_migrations` | applied schema versions per module | shared by all modules (see Migrations) |
@@ -287,7 +289,8 @@ Errors: `ValueError` (bad input), `NotFound`, `InvalidState`, `Unbalanced`,
 - **Amounts** are capped at `MAX_CENTS` and ids at SQLite's 2^63 − 1, so a typo
   is a `ValueError`, not a crash. A read by an id no row can have (0, negative,
   past 2^63 − 1) is `NotFound`; a non-integer id is a `ValueError`. Booleans are
-  not integers here: `{"quantity": True}` is refused.
+  not integers here: `{"quantity": True}` is refused. Fractional quantities
+  are JSON numbers (`1.5`), not strings.
 
 ## HTTP API (`api.py`)
 
@@ -418,9 +421,6 @@ entered twice, and reads all five reports back out of the journal.
   be a line of its own on a manual entry, but nothing works it out.
 - **One currency**, unnamed: amounts are cents of whatever the business uses. No
   foreign-currency documents or revaluation.
-- **No fractional quantities.** `quantity` is a whole number, so 1.5 hours is
-  priced as 90 units of a minute (or a line of its own). This keeps
-  `amount_cents` exact, which matters more in v1 than fractional units.
 - **No period close.** Nothing stops a backdated entry in a period already
   reported on; the reports simply change. There is no year-end closing entry
   either: the balance sheet derives `retained_earnings_cents` instead.

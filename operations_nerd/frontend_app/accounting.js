@@ -31,7 +31,7 @@ BusinessModules.register('accounting', {
       const lineBox = el('div'), rows = [];
       function addLine() {
         const row = {fields: {
-          description: block(text('Description')), quantity: block(field('Quantity', 'integer', {value: 1})),
+          description: block(text('Description')), quantity: block(field('Quantity', 'number', {value: 1, step: 'any', min: 0.0001})),
           unit_price_minor: block(amount('Unit price')),
           account_id: block(select(invoice ? 'Income account' : 'Expense or asset account', accountOptions(active.filter(account => invoice ? account.account_type === 'income' : ['expense', 'asset'].includes(account.account_type))))),
         }};

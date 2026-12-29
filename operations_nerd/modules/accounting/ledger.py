@@ -1,6 +1,8 @@
 """Exact ledger/document rules for a single USD business database."""
+import math
 import re
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from psycopg.types.json import Jsonb
 
@@ -8,6 +10,56 @@ from .db import json_value
 from .errors import AccountingError, Conflict, NotFound
 
 MAX_MINOR = 10_000_000_000_000
+MAX_QUANTITY = 1_000_000
+# Fractional units (e.g. 1.5 hours) are stored exactly to four decimal places; amounts still round to whole minor units.
+QUANTITY_DECIMAL_PLACES = 4
+_QUANTITY_QUANTUM = Decimal("0.0001")
+
+
+def parse_quantity(value):
+    """Accept JSON numbers only (int or float): positive, capped, at most four decimal places."""
+    if type(value) is bool:
+        raise AccountingError("Document quantities must be numbers, not booleans")
+    if type(value) is int:
+        amount = Decimal(value)
+    elif type(value) is float:
+        if not math.isfinite(value):
+            raise AccountingError("Document quantities must be finite numbers")
+        try:
+            amount = Decimal(str(value))
+        except InvalidOperation:
+            raise AccountingError("Document quantities must be finite numbers") from None
+    else:
+        raise AccountingError("Document quantities must be JSON numbers (not strings)")
+    if amount <= 0 or amount > MAX_QUANTITY:
+        raise AccountingError(f"Document quantities must be from 0 (exclusive) to {MAX_QUANTITY}")
+    if amount != amount.quantize(_QUANTITY_QUANTUM):
+        raise AccountingError(f"Document quantities support at most {QUANTITY_DECIMAL_PLACES} decimal places")
+    return amount
+
+
+def line_amount_minor(quantity: Decimal, unit_price_minor: int) -> int:
+    """Line total in minor units: quantity * unit price, rounded half up to the nearest cent."""
+    total = (quantity * Decimal(unit_price_minor)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    if total < 0 or total > MAX_MINOR:
+        raise AccountingError("Money must be exact integer minor units within the supported bound")
+    return int(total)
+
+
+def quantity_json(value):
+    """How a stored quantity is returned on the wire: whole numbers stay integers."""
+    if type(value) is int:
+        return value
+    if isinstance(value, Decimal):
+        amount = value
+    elif type(value) is float:
+        amount = Decimal(str(value))
+    else:
+        amount = Decimal(str(value))
+    amount = amount.quantize(_QUANTITY_QUANTUM)
+    if amount == amount.to_integral_value():
+        return int(amount)
+    return float(amount)
 
 
 def one(conn, statement, parameters=(), label="Accounting record"):
@@ -105,9 +157,13 @@ def document(conn, identifier, *, as_of=None):
     row = dict(one(conn, "SELECT * FROM accounting.documents WHERE id=%s", (identifier,), "Invoice or bill"))
     row.pop("created_txid", None)
     cutoff = day(as_of) if as_of else datetime.now(timezone.utc).date()
-    row["lines"] = [dict(line) for line in conn.execute("""SELECT l.*,a.code AS account_code,a.name AS account_name
+    row["lines"] = []
+    for line in conn.execute("""SELECT l.*,a.code AS account_code,a.name AS account_name
         FROM accounting.document_lines l JOIN accounting.accounts a ON a.id=l.account_id
-        WHERE l.document_id=%s ORDER BY l.line_no""", (identifier,)).fetchall()]
+        WHERE l.document_id=%s ORDER BY l.line_no""", (identifier,)).fetchall():
+        item = dict(line)
+        item["quantity"] = quantity_json(item["quantity"])
+        row["lines"].append(item)
     row["payments"] = [dict(payment) for payment in conn.execute("SELECT * FROM accounting.payments WHERE document_id=%s ORDER BY payment_date,id", (identifier,)).fetchall()]
     row["paid_minor"] = sum(payment["amount_minor"] for payment in row["payments"] if payment["payment_date"] <= cutoff)
     # A later void must not erase the document from an earlier dated report.
@@ -132,11 +188,13 @@ def create_document(conn, *, kind, actor_id, request_key, party_entity_key, part
     if not isinstance(lines, list) or not 1 <= len(lines) <= 500:
         raise AccountingError("A document needs 1 to 500 lines")
     total = 0
+    normalized = []
     for line in lines:
-        quantity = line["quantity"]
-        if type(quantity) is not int or not 1 <= quantity <= 1_000_000:
-            raise AccountingError("Document quantities must be positive whole units")
-        total += quantity * amount(line["unit_price_minor"], zero=True)
+        quantity = line["quantity"] if isinstance(line["quantity"], Decimal) else parse_quantity(line["quantity"])
+        unit = amount(line["unit_price_minor"], zero=True)
+        line_amount = line_amount_minor(quantity, unit)
+        normalized.append({**line, "quantity": quantity, "unit_price_minor": unit, "amount_minor": line_amount})
+        total += line_amount
     amount(total)
     fund = fund_id or default_fund(conn)["id"]
     if not one(conn, "SELECT is_active FROM accounting.funds WHERE id=%s", (fund,), "Fund")["is_active"]:
@@ -145,10 +203,10 @@ def create_document(conn, *, kind, actor_id, request_key, party_entity_key, part
         party_snapshot,issue_date,due_date,currency,fund_id,total_minor,actor_id,request_key)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
         (kind, number, party_entity_key, party_record_id, Jsonb(party_snapshot), issue, due, currency, fund, total, actor_id, request_key)).fetchone()["id"]
-    for number, line in enumerate(lines, 1):
+    for number, line in enumerate(normalized, 1):
         conn.execute("""INSERT INTO accounting.document_lines(document_id,line_no,description,quantity,unit_price_minor,amount_minor,account_id)
             VALUES(%s,%s,%s,%s,%s,%s,%s)""", (identifier, number, line["description"], line["quantity"], line["unit_price_minor"],
-            line["quantity"] * line["unit_price_minor"], line["account_id"]))
+            line["amount_minor"], line["account_id"]))
     return document(conn, identifier)
 
 
@@ -172,18 +230,17 @@ def post_document(conn, *, kind, document_id, actor_id, request_key, party_snaps
     return document(conn, document_id)
 
 
-def _half_up_div(numerator, denominator):
-    return (2 * numerator + denominator) // (2 * denominator)
-
-
 def average_purchase_cost(conn, inventory_account_id):
     """Average unit cost in minor units of every posted, non-void bill line booked to the inventory account."""
     row = conn.execute("""SELECT COALESCE(sum(l.amount_minor),0) AS total, COALESCE(sum(l.quantity),0) AS units
         FROM accounting.document_lines l JOIN accounting.documents d ON d.id=l.document_id
         WHERE d.kind='bill' AND d.status NOT IN('draft','void') AND l.account_id=%s""", (inventory_account_id,)).fetchone()
-    if row["units"] == 0 or row["total"] == 0:
+    units = Decimal(str(row["units"]))
+    total = int(row["total"])
+    if units == 0 or total == 0:
         return None
-    return _half_up_div(int(row["total"]), int(row["units"]))
+    average = (Decimal(total) / units).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(average)
 
 
 def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request_key, confirm_existing_manual_cogs=False):
@@ -239,14 +296,17 @@ def post_invoice_cogs(conn, *, document_id, lines, entry_date, actor_id, request
             if average is None:
                 raise AccountingError("No posted bill for inventory yet, so there is no average cost; give unit_cost_minor")
             unit_cost = average
-        total += invoice_lines[line["line_no"]]["quantity"] * amount(unit_cost, zero=True)
+        qty = Decimal(str(invoice_lines[line["line_no"]]["quantity"]))
+        total += line_amount_minor(qty, amount(unit_cost, zero=True))
     amount(total)
     on_hand = conn.execute("""SELECT COALESCE(sum(l.debit_minor-l.credit_minor),0) AS balance FROM accounting.journal_lines l
         JOIN accounting.journal_entries e ON e.id=l.entry_id WHERE l.account_id=%s""", (inventory["id"],)).fetchone()["balance"]
     on_hand = int(on_hand)
     if total > on_hand:
         # Rounding an average cost to whole cents can overshoot by up to half a cent per unit when all stock is sold.
-        slack = sum(invoice_lines[line["line_no"]]["quantity"] for line in lines if line.get("unit_cost_minor") is None) // 2 + 1
+        slack_units = sum((Decimal(str(invoice_lines[line["line_no"]]["quantity"]))
+                           for line in lines if line.get("unit_cost_minor") is None), Decimal("0"))
+        slack = int((slack_units / 2).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) + 1
         if all(line.get("unit_cost_minor") is None for line in lines) and total - on_hand <= slack and on_hand > 0:
             total = on_hand
         else:

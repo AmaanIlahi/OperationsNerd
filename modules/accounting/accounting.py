@@ -70,10 +70,12 @@ import datetime
 import functools
 import importlib.util
 import json
+import math
 import re
 import sqlite3
 import sys
 import unicodedata
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 
@@ -111,6 +113,9 @@ MAX_LONG_TEXT = 2000
 # A cap on how many lines one entry or document can have, so one call can't be made huge.
 MAX_LINES = 500
 MAX_QUANTITY = 1_000_000
+# Fractional units (e.g. 1.5 hours) are exact to four decimal places; line amounts still round to whole cents.
+QUANTITY_DECIMAL_PLACES = 4
+_QUANTITY_QUANTUM = Decimal("0.0001")
 
 ACCOUNT_TYPES = ("asset", "liability", "equity", "income", "expense")
 # The two accounts a posting rule needs to find by meaning rather than by number.
@@ -746,9 +751,9 @@ def create_invoice(conn, idempotency_key: str, customer_id: int, invoice_number:
                    notes: str | None = None, fund_id: int | None = None) -> dict:
     """Raises a draft invoice. Returns invoice(). Nothing is posted to the books until send_invoice().
 
-    lines is a list of at least one dict: 'description', 'quantity' (a whole number of units),
+    lines is a list of at least one dict: 'description', 'quantity' (a positive number, up to four decimals),
     'unit_price_cents', and the income account the sale belongs to ('account_id' or 'account_code').
-    A line's amount is quantity * unit_price_cents, exactly, and the invoice's total is the sum of
+    A line's amount is quantity * unit_price_cents rounded half up to cents, and the invoice's total is the sum of
     its lines. due_date defaults to issue_date plus the customer's payment_terms_days and can't be
     before the issue date. invoice_number is unique and, like every other field here, never changes:
     a wrong invoice is voided and raised again.
@@ -1421,7 +1426,12 @@ def _document(conn, kind, document_id, as_of=None):
     payments = conn.execute(f"""SELECT id AS payment_id, payment_date, amount_cents, {k['money_column']},
                                        reference, entry_id
                                 FROM {k['payments']} WHERE {k['payment_fk']} = ? ORDER BY id""", (document_id,))
-    return _document_dict(conn, kind, row, as_of) | {"lines": [dict(r) for r in lines],
+    line_rows = []
+    for record in lines:
+        item = dict(record)
+        item["quantity"] = _quantity_json(item["quantity"])
+        line_rows.append(item)
+    return _document_dict(conn, kind, row, as_of) | {"lines": line_rows,
                                                      "payments": [dict(r) for r in payments]}
 
 
@@ -1665,8 +1675,49 @@ def _check_lines(lines) -> list[dict]:
     return out
 
 
+def _parse_quantity(value, *, field: str):
+    """JSON numbers only (int or float): positive, capped, at most four decimal places."""
+    if type(value) is bool:
+        raise ValueError(f"{field}: quantity must be a number, not a boolean")
+    if type(value) is int:
+        amount = Decimal(value)
+    elif type(value) is float:
+        if not math.isfinite(value):
+            raise ValueError(f"{field}: quantity must be a finite number")
+        try:
+            amount = Decimal(str(value))
+        except InvalidOperation:
+            raise ValueError(f"{field}: quantity must be a finite number") from None
+    else:
+        raise ValueError(f"{field}: quantity must be a JSON number (not a string), from 0 (exclusive) "
+                         f"to {MAX_QUANTITY}")
+    if amount <= 0 or amount > MAX_QUANTITY:
+        raise ValueError(f"{field}: quantity must be from 0 (exclusive) to {MAX_QUANTITY}, got {value!r}")
+    if amount != amount.quantize(_QUANTITY_QUANTUM):
+        raise ValueError(f"{field}: quantity supports at most {QUANTITY_DECIMAL_PLACES} decimal places, got {value!r}")
+    return amount
+
+
+def _line_amount_cents(quantity: Decimal, unit_price_cents: int) -> int:
+    total = (quantity * Decimal(unit_price_cents)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(total)
+
+
+def _quantity_storage(quantity: Decimal) -> float:
+    return float(quantity)
+
+
+def _quantity_json(value):
+    if type(value) is int:
+        return value
+    amount = Decimal(str(value)).quantize(_QUANTITY_QUANTUM)
+    if amount == amount.to_integral_value():
+        return int(amount)
+    return float(amount)
+
+
 def _check_document_lines(lines) -> list[dict]:
-    """The same for an invoice's or a bill's lines, where an amount is a whole quantity times a unit price."""
+    """The same for an invoice's or a bill's lines, where amount is quantity * unit price rounded to cents."""
     if not isinstance(lines, list) or not lines:
         raise ValueError("an invoice or bill needs at least one line")
     if len(lines) > MAX_LINES:
@@ -1678,18 +1729,15 @@ def _check_document_lines(lines) -> list[dict]:
         unknown = set(line) - {"account_id", "account_code", "description", "quantity", "unit_price_cents"}
         if unknown:
             raise ValueError(f"line {i} has unknown fields: {', '.join(sorted(unknown))}")
-        quantity = line.get("quantity", 1)
-        if type(quantity) is not int or not 0 < quantity <= MAX_QUANTITY:
-            raise ValueError(f"line {i}: quantity must be a whole number of units from 1 to {MAX_QUANTITY}, "
-                             f"got {quantity!r}; for part of a unit, say so in the description and give the "
-                             f"line's whole amount as the unit price")
+        quantity = _parse_quantity(line.get("quantity", 1), field=f"line {i}")
         _cents(f"line {i} unit_price_cents", line.get("unit_price_cents"), allow_zero=True)
-        amount = quantity * line["unit_price_cents"]
+        amount = _line_amount_cents(quantity, line["unit_price_cents"])
         if amount > MAX_CENTS:
             raise ValueError(f"line {i} comes to {amount} cents, more than the {MAX_CENTS} allowed")
         out.append({**_line_account(i, line),
                     "description": _clean_text(f"line {i} description", line.get("description")),
-                    "quantity": quantity, "unit_price_cents": line["unit_price_cents"], "amount_cents": amount})
+                    "quantity": _quantity_storage(quantity), "unit_price_cents": line["unit_price_cents"],
+                    "amount_cents": amount})
     return out
 
 
