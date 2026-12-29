@@ -1,5 +1,5 @@
 """Read-only operational reports with explicit quantities and date evidence."""
-from datetime import date, datetime, timezone
+from datetime import date
 
 from modules.logistics import db
 from modules.logistics.errors import ValidationError
@@ -8,7 +8,7 @@ from umbrella import logistics_adapter as adapter
 
 def build_reports(account_id, business_id, bindings, as_of=None):
     if as_of is None:
-        cutoff = datetime.now(timezone.utc).date()
+        cutoff = adapter.stock_date()
     elif type(as_of) is date:
         cutoff = as_of
     else:
@@ -25,8 +25,8 @@ def build_reports(account_id, business_id, bindings, as_of=None):
             references = display.decorate_references(conn, [dict(row) for row in conn.execute(
                 "SELECT * FROM logistics.core_bindings ORDER BY id").fetchall()])
             names = {row["id"]: row["snapshot"].get("name", row["external_key"]) for row in references}
-            inventory = [dict(row) for row in conn.execute("""SELECT item_id,location_id,on_hand,reserved,
-                on_hand-reserved AS available FROM logistics.stock_levels ORDER BY item_id,location_id""").fetchall()]
+            # Balances are current, so expiry uses today and not a chosen cutoff.
+            inventory = adapter.stock_balances(conn, adapter.stock_date())
             for row in inventory:
                 row.update(item_name=names.get(row["item_id"]), location_name=names.get(row["location_id"]))
             outstanding = [dict(row) for row in conn.execute("""SELECT p.id AS purchase_order_id,
@@ -79,7 +79,8 @@ def build_reports(account_id, business_id, bindings, as_of=None):
                 "supplier_timeliness": {"portions": portions, "totals": totals},
                 "limitations": [
                     "Supplier timeliness uses received physical quantities, not a count of suppliers or orders; unknown promised/receipt dates are shown separately.",
-                    "Balances and shipment states reflect current committed data; as_of sets the overdue cutoff and is not a historical balance reconstruction."]})
+                    "Balances and shipment states reflect current committed data; as_of sets the overdue cutoff and is not a historical balance reconstruction.",
+                    "Available leaves out unreserved units in held and expired lots, shown as Held and Expired. A lot expires after its expiry date, checked against today's date in UTC."]})
     # The host composes independently owned module views. Logistics never calls
     # Accounting or infers paid invoices from purchases, receipts, or shipments.
     from umbrella import lifecycle, registry

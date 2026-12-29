@@ -96,6 +96,14 @@ def workspace(business_id: int, request: Request):
     return _call(logistics_adapter.workspace, account["id"], business_id, bindings)
 
 
+@router.get("/logistics/lots/{lot_id}/recall")
+def recall_lot(business_id: int, lot_id: int, request: Request):
+    from umbrella import logistics_adapter
+    account = auth.current_account(request)
+    bindings = lifecycle.installed_bindings(account["id"], business_id)
+    return _call(logistics_adapter.recall_lot, account["id"], business_id, bindings, lot_id)
+
+
 @router.post("/logistics/orders/{record_id}/submit")
 def submit_order(business_id: int, record_id: int, payload: SubmitOrder, request: Request):
     from umbrella import logistics_adapter
