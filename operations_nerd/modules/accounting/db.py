@@ -1,5 +1,6 @@
 """Module-owned command transactions; no dependency on another Nerd."""
 import json
+import math
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -15,13 +16,20 @@ def json_value(value):
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if isinstance(value, Decimal):
-        if value != value.to_integral_value():
-            raise AccountingError("A monetary result was not an exact integer")
-        return int(value)
+        integral = value.to_integral_value()
+        if value == integral:
+            return int(integral)
+        if value == value.quantize(Decimal("0.0001")):
+            return float(value)
+        raise AccountingError("A monetary result was not an exact integer")
     if isinstance(value, dict):
         return {key: json_value(item) for key, item in value.items()}
     if isinstance(value, (tuple, list)):
         return [json_value(item) for item in value]
+    if type(value) is float:
+        if not math.isfinite(value):
+            raise AccountingError("Unsupported accounting value")
+        return value
     if value is None or type(value) in (str, bool, int):
         return value
     raise AccountingError("Unsupported accounting value")

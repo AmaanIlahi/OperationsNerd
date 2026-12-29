@@ -103,7 +103,7 @@ def a_bill(s, key="bill", number="DR-1", cents=27_000, **extra):
 
 def test_account_endpoints():
     s = seeded("accounts")
-    assert s.get("/accounting/schema") == {"module": "accounting", "version": 6}
+    assert s.get("/accounting/schema") == {"module": "accounting", "version": 7}
     assert [x["code"] for x in s.get("/accounting/accounts")] == [c[0] for c in CHART]
     assert [x["code"] for x in s.get("/accounting/accounts?account_type=income")] == ["4000"]
     bank = s.get("/accounting/accounts/1")
@@ -300,8 +300,8 @@ def test_wrong_json_types_are_refused_not_coerced():
     line = {"description": "Catering", "unit_price_cents": 100, "account_code": "4000"}
     base = {"customer_id": 1, "invoice_number": "INV-9", "issue_date": "2026-03-01", "lines": [line]}
     for bad in ({"customer_id": True}, {"customer_id": "1"}, {"customer_id": 1.0},
-                {"lines": [line | {"unit_price_cents": "100"}]}, {"lines": [line | {"quantity": 1.0}]},
-                {"lines": [line | {"unit_price_cents": 10.5}]}):
+                {"lines": [line | {"unit_price_cents": "100"}]}, {"lines": [line | {"quantity": "1.5"}]},
+                {"lines": [line | {"unit_price_cents": 10.5}]}, {"lines": [line | {"quantity": True}]}):
         s.write("POST", "/accounting/invoices", base | bad, expect=422)
     for bad in ({"amount_cents": "100"}, {"amount_cents": 10.5}, {"account_id": True}):
         s.write("POST", "/accounting/invoices/1/payments",
@@ -458,7 +458,7 @@ def test_main_mounts_the_router_and_the_ui_only_when_enabled():
     for path in ("/accounting/accounts", "/accounting/journal", "/accounting/invoices/{invoice_id}/send",
                  "/accounting/bills/{bill_id}/payments", "/accounting/reports/trial-balance"):
         assert path in on["paths"], path
-    assert on["schema"] == {"module": "accounting", "version": 6} and on["ui"] == 200
+    assert on["schema"] == {"module": "accounting", "version": 7} and on["ui"] == 200
     off = _routes_of_main("0")
     assert off["paths"] == [] and off["ui"] == 404
 

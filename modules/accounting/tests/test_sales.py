@@ -147,10 +147,11 @@ def test_an_invoice_needs_lines_on_income_accounts_and_whole_quantities():
     rejected(lambda: an_invoice(conn, customer["id"], lines=[
         {"description": "Owed", "unit_price_cents": 100, "account_code": "1100"}]),
              "is an asset account; this line needs income", a.InvalidState)
-    for quantity in (0, -1, 1.5, "2", True, a.MAX_QUANTITY + 1):
+    for quantity, fragment in ((0, "from 0"), (-1, "from 0"), ("2", "JSON number"), (True, "boolean"),
+                               (a.MAX_QUANTITY + 1, str(a.MAX_QUANTITY)), (1.23456, "decimal places")):
         rejected(lambda q=quantity: an_invoice(conn, customer["id"], lines=[
             {"description": "Catering", "quantity": q, "unit_price_cents": 100, "account_code": "4000"}]),
-                 "quantity must be a whole number of units", ValueError)
+                 fragment, ValueError)
     rejected(lambda: an_invoice(conn, customer["id"], lines=[
         {"description": "Catering", "unit_price_cents": 10.5, "account_code": "4000"}]),
              "must be a whole number of cents", ValueError)

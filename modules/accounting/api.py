@@ -234,7 +234,7 @@ class PartyChanges(_Body):
 
 class DocumentLine(_Body):
     description: Text
-    quantity: int = 1
+    quantity: int | float = 1
     unit_price_cents: int
     account_id: Optional[int] = None
     account_code: Optional[Text] = None
