@@ -7,7 +7,7 @@ actor from a command, and never writes a second customer/item master catalog.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 import hashlib
 import json
 import re
@@ -250,6 +250,76 @@ class _HostDisplay:
         return result
 
 
+def stock_date():
+    """Date that decides whether a lot has expired. There is no business timezone setting, so UTC."""
+    return datetime.now(timezone.utc).date()
+
+
+def _lot_locations(conn):
+    # One row per lot and location, all in one query. ``free`` is what
+    # stock._usable_lots calls available, but for every lot, including the held
+    # and expired ones it skips.
+    return conn.execute('''SELECT l.lot_id,l.item_id,l.lot_number,l.expiry_date,l.on_hold,m.location_id,m.on_hand,
+        (m.on_hand-COALESCE(a.quantity,0))::bigint AS free
+        FROM logistics.stock_lot_levels l
+        JOIN (SELECT lot_id,location_id,sum(quantity)::bigint AS on_hand FROM logistics.stock_movements
+              WHERE lot_id IS NOT NULL GROUP BY lot_id,location_id) m ON m.lot_id=l.lot_id
+        LEFT JOIN (SELECT a.lot_id,r.location_id,sum(a.quantity-COALESCE((SELECT -sum(s.quantity)
+                       FROM logistics.stock_movements s WHERE s.reservation_id=a.reservation_id AND s.lot_id=a.lot_id),0)) AS quantity
+                   FROM logistics.lot_allocations a JOIN logistics.stock_reservations r ON r.id=a.reservation_id
+                   WHERE r.status='active' GROUP BY a.lot_id,r.location_id) a
+          ON a.lot_id=m.lot_id AND a.location_id=m.location_id
+        ORDER BY l.item_id,l.expiry_date NULLS LAST,l.lot_id,m.location_id''').fetchall()
+
+
+def _expired(lot, as_of):
+    return bool(lot['expiry_date'] and as_of > lot['expiry_date'])
+
+
+def stock_balances(conn, as_of, lots=None):
+    """Balances per item and location, shared by the workspace and the reports.
+
+    Two queries however many rows there are. Available must equal the engine's
+    usable_available, which the tests check for every row. Held and expired are
+    the unreserved units it leaves out; a lot that is both counts once, as held,
+    so on_hand = reserved + available + held + expired.
+    """
+    totals = {}
+    for lot in _lot_locations(conn) if lots is None else lots:
+        kind = 'held' if lot['on_hold'] else 'expired' if _expired(lot, as_of) else 'available'
+        place = totals.setdefault((lot['item_id'], lot['location_id']), {'available': 0, 'held': 0, 'expired': 0})
+        place[kind] += max(0, lot['free'])
+    result = []
+    for row in conn.execute('''SELECT s.item_id,s.location_id,s.on_hand,s.reserved,t.item_id IS NOT NULL AS tracked
+            FROM logistics.stock_levels s LEFT JOIN logistics.stock_lot_tracking t ON t.item_id=s.item_id
+            ORDER BY s.item_id,s.location_id''').fetchall():
+        balance = dict(row)
+        available = 0 if balance.pop('tracked') else row['on_hand'] - row['reserved']
+        result.append({**balance, 'available': available, 'held': 0, 'expired': 0,
+                       **totals.get((row['item_id'], row['location_id']), {})})
+    return result
+
+
+def _lot_records(lots, as_of):
+    """The lot list: one entry per lot, with its on hand by location."""
+    result = {}
+    for row in lots:
+        lot = result.setdefault(row['lot_id'], {**{name: row[name] for name in ('lot_id', 'item_id', 'lot_number', 'expiry_date', 'on_hold')},
+                                                'expired': _expired(row, as_of), 'on_hand': 0, 'locations': []})
+        lot['on_hand'] += row['on_hand']
+        lot['locations'].append({'location_id': row['location_id'], 'on_hand': row['on_hand']})
+    return list(result.values())
+
+
+def recall_lot(account_id, business_id, bindings, lot_id):
+    """The engine's recall for one lot. A read: no request key and nothing written."""
+    lot_id = _whole(lot_id, 'Lot id', minimum=1)
+    with _connection(account_id, business_id, bindings) as (conn, _, _):
+        with conn.transaction():
+            conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            return db.json_value(stock.recall(conn, lot_id))
+
+
 def workspace(account_id, business_id, bindings):
     with _connection(account_id, business_id, bindings) as (conn, clean, _):
         display = _HostDisplay(business_id, clean)
@@ -258,12 +328,14 @@ def workspace(account_id, business_id, bindings):
             conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
             tables = {'references': 'core_bindings', 'demands': 'demand_lines', 'quotes': 'quote_versions',
                 'purchase_orders': 'purchase_orders', 'purchase_lines': 'purchase_order_lines',
-                'allocations': 'purchase_allocations', 'stock': 'stock_levels'}
+                'allocations': 'purchase_allocations'}
             result = {name: [dict(row) for row in conn.execute(f'SELECT * FROM logistics.{table} ORDER BY 1').fetchall()]
                       for name, table in tables.items()}
             result['references'] = display.decorate_references(conn, result['references'])
-            for row in result['stock']:
-                row['available'] = row['on_hand'] - row['reserved']
+            as_of = stock_date()
+            lots = _lot_locations(conn)
+            result['stock'] = stock_balances(conn, as_of, lots)
+            result['lots'] = _lot_records(lots, as_of)
             for demand in result['demands']:
                 position = purchasing._demand_position(conn, demand['id'])
                 demand['reserved_quantity'] = position['reserved']
@@ -423,6 +495,16 @@ class ReleaseInput(Command):
     reservation_id: PositiveInt
 
 
+class HoldLotInput(Command):
+    lot_id: PositiveInt
+    reason: Text
+
+
+class ReleaseHoldInput(Command):
+    lot_id: PositiveInt
+    reason: Text
+
+
 class ShipmentInput(Command):
     shipment_number: Text
     order_ref: Text
@@ -466,6 +548,8 @@ OPERATIONS = {
     'open_stock': (OpeningInput, stock.open_stock),
     'track_lots': (TrackLotsInput, stock.track_lots),
     'release_reservation': (ReleaseInput, stock.release),
+    'hold_lot': (HoldLotInput, stock.hold_lot),
+    'release_hold': (ReleaseHoldInput, stock.release_hold),
     'create_shipment': (ShipmentInput, fulfillment.create_shipment),
     'add_shipment_line': (ShipmentLineInput, fulfillment.add_shipment_line),
     'dispatch': (DispatchInput, fulfillment.dispatch),

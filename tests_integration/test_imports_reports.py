@@ -221,6 +221,44 @@ class ImportsReportsTests(flow.UmbrellaHTTPTests):
         self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM logistics.command_requests"), count)
         self.response(self.stranger.get(self.base + "/logistics/reports"), 404)
 
+    def test_recall_needs_sign_in_and_access_to_the_lots_business(self):
+        from fastapi.testclient import TestClient
+        self.enable()
+        workspace = self.workspace()
+        item = self.reference(workspace, "item", "Toy Robot")["id"]
+        location = self.reference(workspace, "location", "Toy Warehouse")["id"]
+        self.command("track_lots", {"item_id": item})
+        lot = self.command("open_stock", {"item_id": item, "location_id": location, "quantity": 5,
+                                          "source_ref": "count", "lot_number": "PRIVATE-LOT"})["lot_id"]
+        route = f"/logistics/lots/{lot}/recall"
+        before = self.fixture.scalar(self.bid, "SELECT count(*) FROM logistics.command_requests")
+        recall = self.response(self.owner.get(self.base + route))
+        self.assertEqual((recall["lot_number"], recall["received"], recall["shipments"]), ("PRIVATE-LOT", 5, []))
+        self.assertEqual(self.fixture.scalar(self.bid, "SELECT count(*) FROM logistics.command_requests"), before)
+
+        # Signed in, but not a member of this business: same answer as the workspace read.
+        refused = self.stranger.get(self.base + route)
+        self.assertEqual(refused.json(), self.response(self.stranger.get(self.base + "/logistics/workspace"), 404))
+        self.response(refused, 404)
+        self.assertNotIn("PRIVATE-LOT", refused.text)
+        # Not signed in.
+        with TestClient(self.app, base_url="https://testserver") as anonymous:
+            self.response(anonymous.get(self.base + route), 401)
+        # The lot id means nothing through a business the user does own.
+        own = self.response(self.stranger.post("/api/businesses", json={"name": "Other Toys", "template": "toy_store"}), 201)
+        base = f"/api/businesses/{own['id']}"
+        # Every business has its own record keys, so map this one's.
+        self.entities = {entity["label"]: entity for entity in own["spec"]["entities"]}
+        self.fields = {label: {field["label"]: field["key"] for field in entity["fields"]}
+                       for label, entity in self.entities.items()}
+        self.links = {(link["from"], link["label"]): link["key"] for link in own["spec"]["links"]}
+        proposal = self.response(self.stranger.post(base + "/nerds/logistics/proposals",
+            json={"base_version": own["current_version"], "bindings": self.role_bindings()}), 201)
+        self.response(self.stranger.post(base + f"/nerds/logistics/proposals/{proposal['id']}/approve", json={}))
+        missing = self.stranger.get(base + route)
+        self.assertEqual(self.response(missing, 404)["detail"], "lot not found")
+        self.response(self.owner.get(self.base + "/logistics/lots/99999/recall"), 404)
+
 
 def load_tests(loader, tests, pattern):
     # Reuse the HTTP fixture/helpers, not the base class's independent workflows.

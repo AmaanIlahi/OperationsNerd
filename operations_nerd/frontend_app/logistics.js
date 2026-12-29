@@ -349,7 +349,44 @@ const LogisticsUI = (() => {
           quantity: qty('Opening quantity'), source_ref: text('Count sheet reference'), lot_number: text('Lot number', '', true), expiry_date: field('Expiry date', 'date', null, '', true)}, 'open_stock'),
         el('p', {class: 'muted', text: 'Turn on lot tracking for an item before recording stock with a lot number or expiry date. Lot tracking cannot be turned off.'}),
         commandForm('Track lots for an item', {item_id: selectField('Item', refOptions('item'))}, 'track_lots'),
-        table('Stock balances', cleanRows(data.stock || fulfillment.stock), [['Item', r => lookup(r.item_id)], ['Location', r => lookup(r.location_id)], ['On hand', r => r.on_hand], ['Reserved', r => r.reserved], ['Available', r => r.available]]));
+        table('Stock balances', cleanRows(data.stock || fulfillment.stock), [['Item', r => lookup(r.item_id)], ['Location', r => lookup(r.location_id)], ['On hand', r => r.on_hand], ['Reserved', r => r.reserved], ['Available', r => r.available], ['Held', r => r.held], ['Expired', r => r.expired]]),
+        lotSection());
+    }
+    function lotSection() {
+      const lots = cleanRows(data.lots);
+      const lotLabel = lot => lookup(lot.item_id) + ' · ' + lot.lot_number;
+      const details = el('div');
+      const recallLot = el('select', {'aria-label': 'Lot to recall', onchange: () => showRecall(recallLot.value)},
+        el('option', {value: '', text: 'Choose…'}), lots.map(lot => el('option', {value: String(lot.lot_id), text: lotLabel(lot)})));
+      async function showRecall(lotId) {
+        if (!lotId) { fill(details); return; }
+        fill(details, el('p', {class: 'muted', text: 'Loading…'}));
+        let recall;
+        try {
+          recall = await api('GET', path + '/lots/' + lotId + '/recall');
+        } catch (error) {
+          if (isCurrent() && recallLot.value === lotId) fill(details, el('div', {class: 'error', role: 'alert', text: error.message}));
+          return;
+        }
+        // A slower answer for a lot picked earlier must not replace the current one.
+        if (!isCurrent() || recallLot.value !== lotId) return;
+        // Recall names the order line; the workspace lists already carry the order itself.
+        const orderOf = row => orderLabel(reservations.find(r => r.reservation_id === row.reservation_id)?.order_ref ?? row.order_ref);
+        const shipmentOf = row => shipments.find(s => s.shipment_id === row.shipment_id);
+        fill(details,
+          el('p', {class: 'muted', text: 'Received ' + recall.received + ' · On hand ' + recall.on_hand + ' · ' + (recall.on_hold ? 'Held' : 'Not held')}),
+          table('Reservations from this lot', recall.reservations, [['Reservation', r => r.reservation_id], ['Order', orderOf], ['Status', r => title(r.status)], ['Allocated', r => r.allocated], ['Shipped', r => r.shipped]]),
+          table('Shipments from this lot', recall.shipments, [['Shipment', r => shipmentOf(r)?.shipment_number ?? r.shipment_id], ['Order', orderOf], ['Customer', r => orders.find(o => o.order_ref === shipmentOf(r)?.order_ref)?.customer_name], ['Status', r => title(shipmentOf(r)?.status ?? '')], ['Quantity', r => r.quantity]]));
+      }
+      return el('div', null,
+        el('p', {class: 'muted', text: 'Available leaves out unreserved units in held and expired lots. Expiry is checked against today’s date in UTC.'}),
+        table('Lots', lots, [['Item', lot => lookup(lot.item_id)], ['Lot number', lot => lot.lot_number], ['Expiry', lot => lot.expiry_date], ['On hand by location', lot => cleanRows(lot.locations).map(place => lookup(place.location_id) + ': ' + place.on_hand).join(', ')], ['Held', lot => lot.on_hold ? 'Yes' : 'No']]),
+        el('div', {class: 'logistics-grid'},
+          commandForm('Hold lot', {lot_id: selectField('Lot', lots.filter(lot => !lot.on_hold).map(lot => [lot.lot_id, lotLabel(lot)])), reason: text('Reason')}, 'hold_lot'),
+          commandForm('Release hold', {lot_id: selectField('Held lot', lots.filter(lot => lot.on_hold).map(lot => [lot.lot_id, lotLabel(lot)])), reason: text('Reason')}, 'release_hold')),
+        el('section', {class: 'logistics-card'}, el('h3', {text: 'Recall a lot'}),
+          el('p', {class: 'muted', text: 'See which reservations and shipments a lot went to. This changes nothing.'}),
+          el('label', {class: 'logistics-field'}, 'Lot', recallLot), details));
     }
     async function importView() {
       let state = importsByBusiness.get(business.id);
@@ -480,7 +517,7 @@ const LogisticsUI = (() => {
         el('section', {class: 'logistics-card'}, el('h3', {text: 'Operational reports'}),
           el('p', {class: 'muted', text: 'Stock balances are current. The selected date identifies overdue customer orders; it does not reconstruct historical inventory.'}),
           el('div', {class: 'row'}, el('label', {class: 'logistics-field'}, 'Overdue comparison date', cutoff), update)),
-        table('Current inventory', cleanRows(report.inventory), [['Item', row => row.item_name || lookup(row.item_id)], ['Location', row => row.location_name || lookup(row.location_id)], ['On hand', row => row.on_hand], ['Reserved', row => row.reserved], ['Available', row => row.available]]),
+        table('Current inventory', cleanRows(report.inventory), [['Item', row => row.item_name || lookup(row.item_id)], ['Location', row => row.location_name || lookup(row.location_id)], ['On hand', row => row.on_hand], ['Reserved', row => row.reserved], ['Available', row => row.available], ['Held', row => row.held], ['Expired', row => row.expired]]),
         table('Outstanding purchases', cleanRows(report.outstanding_purchases), [['Purchase order', row => row.purchase_order_id], ['Line', row => row.po_line_id], ['Supplier', row => row.supplier_name], ['Item', row => row.item_name], ['Ordered', row => row.ordered_quantity], ['Received', row => row.received_quantity], ['Outstanding', row => row.outstanding_quantity], ['Expected', row => row.expected_date]]),
         table('Shipment status', cleanRows(report.shipments), [['Shipment', row => row.shipment_number || row.shipment_id], ['Order', row => row.order_number || orderLabel(row.order_ref)], ['Customer', row => row.customer_name], ['Status', row => title(row.status)], ['Carrier', row => row.carrier], ['Tracking', row => row.tracking_ref], ['Quantity', row => row.total_quantity]]),
         table('Overdue orders', cleanRows(report.overdue_orders), [['Order', row => row.order_number || orderLabel(row.order_ref)], ['Customer', row => row.customer_name], ['Item', row => row.item_name], ['Required by', row => row.required_by], ['Shipped', row => row.shipped_quantity], ['Delivered', row => row.delivered_quantity], ['Remaining', row => row.remaining_quantity], ['Days overdue', row => row.days_overdue]]),

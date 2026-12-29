@@ -327,6 +327,206 @@ class AdapterTests(unittest.TestCase):
         stock_row = adapter.workspace(self.aid, self.bid, BINDINGS)['stock'][0]
         self.assertEqual((stock_row['on_hand'], stock_row['reserved']), (4, 0))
 
+    # Lots: balances, hold and release, recall.
+
+    def _second_item(self, name, sku):
+        self.create('crm_item', {'f_item_name': name, 'f_item_sku': sku, 'f_item_unit': 'each'})
+        adapter.sync_records(self.aid, self.bid, BINDINGS, 'sync-' + sku)
+        rows = adapter.workspace(self.aid, self.bid, BINDINGS)['references']
+        return next(r['id'] for r in rows if r['kind'] == 'item' and r['snapshot']['sku'] == sku)
+
+    def _open_lot(self, item, location, lot_number, quantity, days=None):
+        payload = {'item_id': item, 'location_id': location, 'quantity': quantity, 'source_ref': 'count',
+                   'lot_number': lot_number, 'idempotency_key': f'open-{item}-{location}-{lot_number}'}
+        if days is not None:
+            payload['expiry_date'] = (adapter.stock_date() + timedelta(days=days)).isoformat()
+        return self._invoke('open_stock', payload)['lot_id']
+
+    def _tracked_item(self):
+        item, location = self._refs()
+        self._invoke('track_lots', {'item_id': item, 'idempotency_key': 'track'})
+        return item, location
+
+    def _hold(self, lot, key='hold'):
+        return self._invoke('hold_lot', {'lot_id': lot, 'reason': 'Damaged carton', 'idempotency_key': key})
+
+    def _reserve(self, item, location, quantity, key='lot-res'):
+        demand = adapter.submit_order(self.aid, self.bid, BINDINGS, self.order, key + '-order')['demands'][0]
+        return self._invoke('reserve', {'item_id': item, 'quantity': quantity, 'order_ref': demand['external_key'],
+            'demand_line_id': demand['id'], 'location_id': location, 'as_of': adapter.stock_date().isoformat(),
+            'idempotency_key': key})
+
+    def _assert_balance(self, item, location, **expected):
+        """The workspace, the report and the engine agree, and the columns add up."""
+        from modules.logistics import stock
+        from umbrella import reports
+        def pick(rows):
+            return next(r for r in rows if (r['item_id'], r['location_id']) == (item, location))
+        row = pick(adapter.workspace(self.aid, self.bid, BINDINGS)['stock'])
+        names = ('on_hand', 'reserved', 'available', 'held', 'expired')
+        self.assertEqual({name: row[name] for name in names}, expected)
+        reported = pick(reports.build_reports(self.aid, self.bid, BINDINGS)['inventory'])
+        self.assertEqual({name: reported[name] for name in names}, expected)
+        with d.raw_postgres_conn() as conn:
+            db.prepare_connection(conn, f'business:{self.bid}')
+            for balance in adapter.stock_balances(conn, adapter.stock_date()):
+                self.assertEqual(balance['available'], stock.usable_available(
+                    conn, balance['item_id'], adapter.stock_date(), balance['location_id']))
+        self.assertEqual(row['on_hand'], row['reserved'] + row['available'] + row['held'] + row['expired'])
+
+    def test_balance_of_a_held_lot(self):
+        item, location = self._tracked_item()
+        self._open_lot(item, location, 'GOOD', 3, 30)
+        self._hold(self._open_lot(item, location, 'HELD', 5, 30))
+        self._assert_balance(item, location, on_hand=8, reserved=0, available=3, held=5, expired=0)
+
+    def test_balance_of_an_expired_lot_and_one_expiring_today(self):
+        item, location = self._tracked_item()
+        self._open_lot(item, location, 'TODAY', 3, 0)
+        self._open_lot(item, location, 'OLD', 4, -1)
+        self._assert_balance(item, location, on_hand=7, reserved=0, available=3, held=0, expired=4)
+
+    def test_balance_counts_a_held_and_expired_lot_once_as_held(self):
+        item, location = self._tracked_item()
+        self._hold(self._open_lot(item, location, 'BOTH', 6, -1))
+        self._assert_balance(item, location, on_hand=6, reserved=0, available=0, held=6, expired=0)
+
+    def test_balance_of_a_partly_reserved_held_lot_counts_only_the_unreserved_units(self):
+        item, location = self._tracked_item()
+        lot = self._open_lot(item, location, 'PART', 10, 30)
+        self.assertEqual(self._reserve(item, location, 2)['reserved'], 2)
+        self._hold(lot)
+        self._assert_balance(item, location, on_hand=10, reserved=2, available=0, held=8, expired=0)
+
+    def test_balance_after_part_of_a_reserved_lot_shipped(self):
+        from modules.logistics import stock
+        item, location = self._tracked_item()
+        lot = self._open_lot(item, location, 'SHIPPED', 10, 30)
+        reservation = self._reserve(item, location, 2)['reservation_id']
+        with d.raw_postgres_conn() as conn:
+            db.prepare_connection(conn, f'business:{self.bid}')
+            stock.ship(conn, reservation, 1, 'part-ship', adapter.stock_date())
+        self._hold(lot)
+        self._assert_balance(item, location, on_hand=9, reserved=1, available=0, held=8, expired=0)
+
+    def test_balance_of_an_item_without_lots(self):
+        item, location, _ = self._reservation(2, 'plain')
+        self._assert_balance(item, location, on_hand=5, reserved=2, available=3, held=0, expired=0)
+
+    def test_balances_and_lots_are_split_by_location(self):
+        self.create('crm_location', {'f_location_name': 'Shop'})
+        adapter.sync_records(self.aid, self.bid, BINDINGS, 'sync-shop')
+        rows = adapter.workspace(self.aid, self.bid, BINDINGS)['references']
+        shop = next(r['id'] for r in rows if r['kind'] == 'location' and r['snapshot']['name'] == 'Shop')
+        item, location = self._tracked_item()
+        plain = self._second_item('Table', 'TABLE-1')
+        self._invoke('open_stock', {'item_id': plain, 'location_id': shop, 'quantity': 9, 'source_ref': 'count',
+                                    'idempotency_key': 'open-table'})
+        warehouse = next(r['id'] for r in rows if r['kind'] == 'location' and r['snapshot']['name'] == 'Warehouse')
+        lot = self._open_lot(item, warehouse, 'SPLIT', 4, 30)
+        self.assertEqual(self._open_lot(item, shop, 'SPLIT', 7, 30), lot)
+        self._hold(lot)
+        self._assert_balance(item, warehouse, on_hand=4, reserved=0, available=0, held=4, expired=0)
+        self._assert_balance(item, shop, on_hand=7, reserved=0, available=0, held=7, expired=0)
+        self._assert_balance(plain, shop, on_hand=9, reserved=0, available=9, held=0, expired=0)
+        lots = adapter.workspace(self.aid, self.bid, BINDINGS)['lots']
+        self.assertEqual([(r['lot_number'], r['on_hand'], r['on_hold']) for r in lots], [('SPLIT', 11, True)])
+        self.assertEqual({p['location_id']: p['on_hand'] for p in lots[0]['locations']}, {warehouse: 4, shop: 7})
+
+    def test_report_expiry_uses_today_and_not_the_chosen_cutoff(self):
+        from umbrella import reports
+        item, location = self._tracked_item()
+        self._open_lot(item, location, 'SOON', 4, 5)
+        later = (adapter.stock_date() + timedelta(days=30)).isoformat()
+        row = reports.build_reports(self.aid, self.bid, BINDINGS, later)['inventory'][0]
+        self.assertEqual((row['available'], row['expired']), (4, 0))
+
+    def test_hold_and_release_commands_replay_and_change_the_lot_and_balance(self):
+        item, location = self._tracked_item()
+        lot = self._open_lot(item, location, 'L1', 5, 30)
+        first = self._hold(lot)
+        self.assertEqual((first['lot_id'], first['on_hold']), (lot, True))
+        self.assertEqual(first, self._hold(lot))
+        self.assertTrue(adapter.workspace(self.aid, self.bid, BINDINGS)['lots'][0]['on_hold'])
+        released = self._invoke('release_hold', {'lot_id': lot, 'reason': 'Inspected', 'idempotency_key': 'unhold'})
+        self.assertFalse(released['on_hold'])
+        self._assert_balance(item, location, on_hand=5, reserved=0, available=5, held=0, expired=0)
+        with d.raw_postgres_conn() as conn:
+            rows = conn.execute('SELECT event,reason FROM logistics.stock_lot_holds ORDER BY id').fetchall()
+            self.assertEqual([tuple(row) for row in rows], [('hold', 'Damaged carton'), ('release', 'Inspected')])
+
+    def test_hold_and_release_pass_on_the_engine_errors(self):
+        item, location = self._tracked_item()
+        lot = self._open_lot(item, location, 'L1', 5, 30)
+        with self.assertRaisesRegex(Conflict, 'lot hold is already in the requested state'):
+            self._invoke('release_hold', {'lot_id': lot, 'reason': 'Not held', 'idempotency_key': 'early'})
+        self._hold(lot)
+        with self.assertRaisesRegex(Conflict, 'lot hold is already in the requested state'):
+            self._hold(lot, 'hold-again')
+        with self.assertRaisesRegex(NotFound, 'lot not found'):
+            self._hold(99999, 'hold-missing')
+
+    def test_recall_lists_reservations_and_shipments_without_writing(self):
+        item, location = self._tracked_item()
+        lot = self._open_lot(item, location, 'L1', 5, 30)
+        reservation = self._reserve(item, location, 2)['reservation_id']
+        order_ref = adapter.workspace(self.aid, self.bid, BINDINGS)['fulfillment']['orders'][0]['order_ref']
+        shipment = self._invoke('create_shipment', {'shipment_number': 'S1', 'order_ref': order_ref, 'idempotency_key': 's'})['shipment_id']
+        self._invoke('add_shipment_line', {'shipment_id': shipment, 'reservation_id': reservation, 'quantity': 1, 'idempotency_key': 'sl'})
+        self._invoke('dispatch', {'shipment_id': shipment, 'carrier': 'Fixture', 'tracking_ref': 'T1',
+                                  'as_of': adapter.stock_date().isoformat(), 'idempotency_key': 'sd'})
+        before = self.counts()
+        self.assertNotIn('recall', adapter.workspace(self.aid, self.bid, BINDINGS)['lots'][0])
+        recall = adapter.recall_lot(self.aid, self.bid, BINDINGS, lot)
+        self.assertEqual(self.counts(), before)
+        self.assertEqual((recall['lot_id'], recall['received'], recall['on_hand']), (lot, 5, 4))
+        self.assertEqual([(r['reservation_id'], r['allocated'], r['shipped']) for r in recall['reservations']], [(reservation, 2, 1)])
+        self.assertEqual([(r['shipment_id'], r['quantity']) for r in recall['shipments']], [(shipment, 1)])
+
+    def test_recall_of_an_unknown_lot_passes_on_the_engine_error(self):
+        with self.assertRaisesRegex(NotFound, 'lot not found'):
+            adapter.recall_lot(self.aid, self.bid, BINDINGS, 99999)
+
+    def test_lot_list_matches_the_engine(self):
+        from modules.logistics import stock
+        item, location = self._tracked_item()
+        self._open_lot(item, location, 'NONE', 2)
+        self._open_lot(item, location, 'LATER', 3, 30)
+        self._hold(self._open_lot(item, location, 'OLD', 4, -1))
+        listed = adapter.workspace(self.aid, self.bid, BINDINGS)['lots']
+        with d.raw_postgres_conn() as conn:
+            db.prepare_connection(conn, f'business:{self.bid}')
+            engine = stock.lots(conn, item, adapter.stock_date())
+        names = ('lot_id', 'item_id', 'lot_number', 'expiry_date', 'on_hand', 'on_hold', 'expired')
+        self.assertEqual([{name: row[name] for name in names} for row in listed],
+                         [{name: row[name] for name in names} for row in engine])
+        self.assertEqual([row['lot_number'] for row in listed], ['OLD', 'LATER', 'NONE'])
+
+    def test_stock_balances_use_two_queries_however_many_rows(self):
+        class Counting:
+            def __init__(self, conn):
+                self.conn, self.queries = conn, 0
+            def execute(self, *args):
+                self.queries += 1
+                return self.conn.execute(*args)
+        def measure():
+            with d.raw_postgres_conn() as conn:
+                db.prepare_connection(conn, f'business:{self.bid}')
+                counting = Counting(conn)
+                return len(adapter.stock_balances(counting, adapter.stock_date())), counting.queries
+        item, location = self._tracked_item()
+        self._open_lot(item, location, 'L1', 5, 30)
+        self.assertEqual(measure(), (1, 2))
+        for number in range(4):
+            other = self._second_item(f'Extra {number}', f'EXTRA-{number}')
+            if number % 2:
+                self._invoke('track_lots', {'item_id': other, 'idempotency_key': f'track-{number}'})
+                self._open_lot(other, location, 'L1', 5, 30)
+            else:
+                self._invoke('open_stock', {'item_id': other, 'location_id': location, 'quantity': 5,
+                                            'source_ref': 'count', 'idempotency_key': f'plain-{number}'})
+        self.assertEqual(measure(), (5, 2))
+
     def test_failed_commands_release_host_session_lock(self):
         with self.assertRaises(ValidationError):
             adapter.invoke(self.aid, self.bid, BINDINGS, 'create_shipment',
@@ -542,3 +742,48 @@ class LotsAndReleaseCommandTests(unittest.TestCase):
         self.assertIn("commandForm('Release reservation'", self.ui)
         self.assertIn("reservations.filter(r => r.status === 'active'), r => '#' + identifier(r)", self.ui)
         self.assertIn("'release_reservation')", self.ui)
+
+
+class LotScreenTests(unittest.TestCase):
+    """No database: hold and release are commands, recall is only a read."""
+    ui = (Path(__file__).parents[2] / 'frontend_app' / 'logistics.js').read_text()
+
+    def test_commands_are_registered_to_the_stock_functions(self):
+        from modules.logistics import stock
+        self.assertIs(adapter.OPERATIONS['hold_lot'][1], stock.hold_lot)
+        self.assertIs(adapter.OPERATIONS['release_hold'][1], stock.release_hold)
+
+    def test_hold_and_release_need_a_lot_a_reason_and_a_request_key(self):
+        from pydantic import ValidationError as ModelError
+        good = {'lot_id': 1, 'reason': 'Damaged', 'idempotency_key': 'k'}
+        for model in (adapter.HoldLotInput, adapter.ReleaseHoldInput):
+            model.model_validate(good)
+            for change in ({'lot_id': 0}, {'lot_id': 'x'}, {'reason': ''}, {'reason': '   '}, {'reason': None}):
+                with self.assertRaises(ModelError):
+                    model.model_validate(good | change)
+            for missing in good:
+                with self.assertRaises(ModelError):
+                    model.model_validate({key: value for key, value in good.items() if key != missing})
+
+    def test_recall_is_not_a_command(self):
+        self.assertNotIn('recall', adapter.OPERATIONS)
+        with self.assertRaises(ValidationError):
+            adapter.invoke(1, 1, BINDINGS, 'recall', {'lot_id': 1, 'idempotency_key': 'k'})
+
+    def test_stock_date_is_the_utc_date(self):
+        with patch.object(adapter, 'datetime') as clock:
+            clock.now.side_effect = lambda zone: datetime(2026, 12, 31, 20, tzinfo=timezone(timedelta(hours=-5))).astimezone(zone)
+            self.assertEqual(adapter.stock_date(), date(2027, 1, 1))
+
+    def test_stock_screen_offers_the_lot_list_hold_release_and_recall(self):
+        for text in ("table('Lots', lots", "commandForm('Hold lot'", "'hold_lot')", "commandForm('Release hold'",
+                     "'release_hold')", "'Recall a lot'"):
+            self.assertIn(text, self.ui)
+
+    def test_recall_is_fetched_for_the_picked_lot_only(self):
+        self.assertIn("api('GET', path + '/lots/' + lotId + '/recall')", self.ui)
+        self.assertNotIn('lot.recall', self.ui)
+
+    def test_both_balance_tables_show_held_and_expired(self):
+        self.assertIn("['Held', r => r.held], ['Expired', r => r.expired]", self.ui)
+        self.assertIn("['Held', row => row.held], ['Expired', row => row.expired]", self.ui)
