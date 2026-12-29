@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from psycopg.types.json import Jsonb
 
+from .absence import build_absence_calendar
 from .errors import Conflict, NotFound, ValidationError
 
 
@@ -254,3 +255,23 @@ def _onboarding_step(conn, actor_id, key, task_id, event):
         raise NotFound('Onboarding task not found')
     conn.execute('INSERT INTO hr.onboarding_events(task_id,event,actor_id,request_key) VALUES(%s,%s,%s,%s)', (task_id, event, actor_id, key))
     return dict(conn.execute('SELECT * FROM hr.onboarding_state WHERE id=%s', (task_id,)).fetchone())
+
+
+def absence_calendar(conn, start_date=None, end_date=None):
+    """Approved/pending absence per day; defaults to the next 30 days."""
+    first = calendar(start_date) if start_date else today()
+    last = calendar(end_date) if end_date else first + timedelta(days=29)
+    if last < first:
+        raise ValidationError('Absence calendar end must not precede its start')
+    requests = [dict(row) for row in conn.execute(
+        """SELECT id,staff_id,leave_type,start_date,end_date,half,status
+           FROM hr.leave_request_state
+           WHERE status IN ('pending','approved') AND end_date>=%s AND start_date<=%s
+           ORDER BY start_date,id""", (first, last)).fetchall()]
+    staff_count = conn.execute(
+        "SELECT count(*) AS n FROM hr.staff_state WHERE status='active'").fetchone()['n']
+    try:
+        return build_absence_calendar(start=first, end=last, requests=requests,
+                                      staff_count=staff_count)
+    except ValueError as error:
+        raise ValidationError(str(error)) from None
