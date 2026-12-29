@@ -61,12 +61,10 @@ def coerce_value(ftype: str, options: list[str] | None, value) -> tuple[bool, ob
             text = text.replace(",", "")
             try:
                 number = float(text)
-                if "." not in text and "e" not in text.lower():
-                    number = int(text)
             except (ValueError, OverflowError):
-                # int() also refuses digit strings past Python's conversion
-                # limit; that is a refused number, not a crash.
                 return False, None, "must be a number"
+            if "." not in text and "e" not in text.lower():
+                number = int(text)
         else:
             return False, None, "must be a number"
         if isinstance(number, float) and not math.isfinite(number):

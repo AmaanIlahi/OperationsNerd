@@ -229,6 +229,7 @@ def workspace(account_id, business_id, bindings):
                 'employment_history': [dict(row) for row in conn.execute('SELECT * FROM hr.employment_events ORDER BY id').fetchall()],
                 'leave_types': types, 'balances': balances,
                 'leave_requests': [dict(row) for row in conn.execute('SELECT * FROM hr.leave_request_state ORDER BY id').fetchall()],
+                'absence_calendar': domain.absence_calendar(conn),
                 'leave_ledger': [dict(row) for row in conn.execute('SELECT * FROM hr.leave_ledger ORDER BY id').fetchall()],
                 'shifts': [dict(row) for row in conn.execute('SELECT * FROM hr.shift_state ORDER BY id').fetchall()],
                 'onboarding_tasks': [dict(row) for row in conn.execute('SELECT * FROM hr.onboarding_state ORDER BY id').fetchall()]})
