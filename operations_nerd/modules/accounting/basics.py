@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from psycopg.types.json import Jsonb
 
 from . import admin, ledger
+from .monthly_trend import build_monthly_trend
 from .errors import AccountingError, Conflict, Forbidden, NotFound
 
 
@@ -285,6 +286,16 @@ def cash_flow_statement(conn, start_date, end_date) -> dict:
     ending = sum(r["balance_minor"] for r in ledger.accounts(conn, end) if r["role"] == "cash")
     return {"start_date": start, "end_date": end, "cash_in_minor": inflows, "cash_out_minor": outflows,
             "net_cash_minor": inflows - outflows, "ending_cash_minor": ending}
+
+
+def monthly_trend(conn, start_date, end_date) -> dict:
+    start, end = ledger.day(start_date), ledger.day(end_date)
+    rows = conn.execute("""SELECT e.entry_date,a.account_type,l.debit_minor,l.credit_minor
+        FROM accounting.journal_lines l JOIN accounting.journal_entries e ON e.id=l.entry_id
+        JOIN accounting.accounts a ON a.id=l.account_id
+        WHERE e.entry_date BETWEEN %s AND %s AND a.account_type IN('income','expense')""",
+        (start, end)).fetchall()
+    return build_monthly_trend([dict(r) for r in rows], start, end)
 
 
 def expense_report(conn, start_date, end_date) -> dict:

@@ -173,6 +173,15 @@ def accounting_cash_flow(business_id: int, request: Request, from_date: str, to_
     return _call(adapter.report_cash_flow, account["id"], business_id, bindings, from_date, to_date)
 
 
+@router.get("/accounting/reports/monthly-trend")
+def accounting_monthly_trend(business_id: int, request: Request, from_date: str, to_date: str):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_monthly_trend, account["id"], business_id, bindings, from_date, to_date)
+
+
 @router.get("/accounting/reports/expenses")
 def accounting_expenses(business_id: int, request: Request, from_date: str, to_date: str):
     from umbrella import registry

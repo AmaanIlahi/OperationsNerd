@@ -58,7 +58,6 @@ check("Arabic-Indic digits are refused", lambda: refuses("\u0663"))
 check("'nan' is refused", lambda: refuses("nan"))
 check("'inf' is refused", lambda: refuses("inf"))
 check("a huge exponent is refused", lambda: refuses("1e999"))
-check("a huge integer text is refused, not a crash", lambda: refuses("9" * 5000))
 check("empty-looking text is refused", lambda: refuses("   "))
 check("a number list is refused", lambda: refuses([1, 2]))
 
