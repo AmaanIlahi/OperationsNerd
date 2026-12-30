@@ -337,6 +337,10 @@ def report_payment_reminders(account_id, business_id, bindings, as_of=None):
     return _read_reports(account_id, business_id, bindings, basics.payment_reminders, as_of=as_of)
 
 
+def report_due_forecast(account_id, business_id, bindings, as_of=None):
+    return _read_reports(account_id, business_id, bindings, basics.due_forecast, as_of=as_of)
+
+
 def report_subledger_ar(account_id, business_id, bindings, as_of=None):
     return _read_reports(account_id, business_id, bindings, basics.subledger_ar, as_of=as_of)
 

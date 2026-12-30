@@ -200,6 +200,15 @@ def accounting_payment_reminders(business_id: int, request: Request, as_of: str 
     return _call(adapter.report_payment_reminders, account["id"], business_id, bindings, as_of=as_of)
 
 
+@router.get("/accounting/reports/due-forecast")
+def accounting_due_forecast(business_id: int, request: Request, as_of: str | None = None):
+    from umbrella import registry
+    account = auth.current_account(request)
+    bindings = _call(lifecycle.installed_bindings, account["id"], business_id, nerd_id="accounting")
+    adapter = _call(registry.adapter, "accounting")
+    return _call(adapter.report_due_forecast, account["id"], business_id, bindings, as_of=as_of)
+
+
 @router.get("/accounting/reports/subledger/ar")
 def accounting_subledger_ar(business_id: int, request: Request, as_of: str | None = None):
     from umbrella import registry

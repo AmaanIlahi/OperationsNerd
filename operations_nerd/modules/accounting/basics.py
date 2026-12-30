@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from psycopg.types.json import Jsonb
 
 from . import admin, ledger
+from .due_forecast import build_due_forecast
 from .errors import AccountingError, Conflict, Forbidden, NotFound
 
 
@@ -520,3 +521,31 @@ def workspace_extras(conn) -> dict:
         "fixed_assets": [dict(r) for r in conn.execute("SELECT * FROM accounting.fixed_assets WHERE is_active ORDER BY id")],
         "auto_approve_policy": auto_approve_policy(conn),
     }
+
+def due_forecast(conn, as_of=None) -> dict:
+    """Open invoice/bill balances bucketed by when they fall due.
+
+    Remaining balances follow ledger.document: payments dated after the
+    cutoff do not reduce the balance, and a document voided after the
+    cutoff still counts as posted at the cutoff.
+    """
+    cutoff = _report_as_of(as_of)
+    rows = conn.execute("""SELECT d.id AS document_id,d.kind,d.number,
+        d.party_record_id,d.party_snapshot,d.due_date,
+        (d.total_minor-COALESCE(p.paid_minor,0))::bigint AS remaining_minor
+        FROM accounting.documents d
+        LEFT JOIN (SELECT document_id,sum(amount_minor) AS paid_minor
+                   FROM accounting.payments WHERE payment_date<=%s
+                   GROUP BY document_id) p ON p.document_id=d.id
+        LEFT JOIN accounting.journal_entries v ON v.id=d.void_entry_id
+        WHERE d.issue_date<=%s AND d.posted_entry_id IS NOT NULL
+          AND (d.status='posted' OR (d.status='void' AND v.entry_date>%s))
+        ORDER BY d.due_date,d.id""", (cutoff, cutoff, cutoff)).fetchall()
+    documents = [{**dict(row), "party_name": (row["party_snapshot"] or {}).get("name")}
+                 for row in rows]
+    for document in documents:
+        document.pop("party_snapshot", None)
+    try:
+        return build_due_forecast(documents, as_of=cutoff)
+    except ValueError as error:
+        raise AccountingError(str(error)) from error
