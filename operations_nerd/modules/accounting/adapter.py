@@ -325,6 +325,10 @@ def report_cash_flow(account_id, business_id, bindings, from_date, to_date):
     return _read_reports(account_id, business_id, bindings, basics.cash_flow_statement, from_date, to_date)
 
 
+def report_monthly_trend(account_id, business_id, bindings, from_date, to_date):
+    return _read_reports(account_id, business_id, bindings, basics.monthly_trend, from_date, to_date)
+
+
 def report_expenses(account_id, business_id, bindings, from_date, to_date):
     return _read_reports(account_id, business_id, bindings, basics.expense_report, from_date, to_date)
 
