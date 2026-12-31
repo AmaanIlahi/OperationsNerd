@@ -10,6 +10,17 @@ This fork starts from OperationsNerd main 4ac00e6 and carries the purchasing/sto
 implementation from LogisticsNerd b16b622. See [plan.md](plan.md) for implemented
 milestones, verification and remaining work.
 
+**Optional local AI**
+
+The `local-ai` branch adds an experimental read-only tab for delivery, dispatch
+and receipt counts. A second opt-in adds [inventory guidance and seven current reports](documentation/local-ai-phase-7-4.md).
+Core [CRM and setup help](documentation/local-ai-phase-7-5.md) has a separate opt-in.
+Owners perform all changes themselves. The tab is off by default and runs on Apple Silicon with local
+PostgreSQL. See [setup and limits](local_ai/README.md), the [Phase 7 plan](documentation/local-ai-phase-7.md),
+[independent audit](documentation/local-ai-phase-7-audit.md), [comparison results](documentation/local-ai-phase-7-results.md)
+[inventory experiment log](documentation/local-ai-experiments.md) and
+[cross-module regression checks](documentation/local-ai-regression.md).
+
 **Run locally**
 
 Use Python 3.12 and an isolated environment:
