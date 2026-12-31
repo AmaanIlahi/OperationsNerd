@@ -136,6 +136,10 @@ class HRTests(flow.UmbrellaHTTPTests):
         self.enable_hr()
         staff = self.hire()
         self.policy(staff)
+        # Keep the rehire in the grant year even when this runs in late December.
+        # Otherwise the prior-year validation fires before the duplicate-grant check.
+        march = date(self.today.year, 3, 1)
+        self.monday = march + timedelta(days=(-march.weekday()) % 7)
         span = self.request(staff, self.monday, self.monday+timedelta(days=4))
         self.hr('approve_leave', {'request_id': span['id']})
         pending = self.request(staff, self.monday+timedelta(days=7), half='am')

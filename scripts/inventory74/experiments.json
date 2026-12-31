@@ -1,0 +1,853 @@
+{
+  "invlive1": {
+    "log_sha256": "339dd9f111af6656df0089c2d9e039ea449161b9de816813e66a8235b365c5ab",
+    "planner_sha256": null,
+    "panels": {
+      "development": {
+        "turns": 23,
+        "passed": 10,
+        "failed": [
+          "availability.1",
+          "availability.2",
+          "availability.3",
+          "availability.4",
+          "reconcile.1",
+          "batches.1",
+          "split-receipt.1",
+          "shortage.1",
+          "late-order.1",
+          "supplier.1",
+          "missing.1",
+          "missing.2",
+          "count.1"
+        ],
+        "conversations": 18,
+        "failed_conversations": 9,
+        "model_calls": 35,
+        "kinds": {
+          "clarify": 18,
+          "refused": 3,
+          "guide": 2
+        },
+        "failed_checked": [],
+        "p50_ms": 2039,
+        "p95_ms": 2896
+      },
+      "workbook": {
+        "turns": 26,
+        "passed": 15,
+        "failed": [
+          "Q1.1",
+          "Q2.1",
+          "Q3.1",
+          "Q5.1",
+          "Q7.1",
+          "Q12.1",
+          "Q14.1",
+          "Q19.1",
+          "Q24.1",
+          "Q25.1",
+          "Q26.1"
+        ],
+        "conversations": 26,
+        "failed_conversations": 11,
+        "model_calls": 45,
+        "kinds": {
+          "refused": 4,
+          "clarify": 7,
+          "guide": 15
+        },
+        "failed_checked": [],
+        "p50_ms": 2796,
+        "p95_ms": 3016
+      }
+    }
+  },
+  "invlive2": {
+    "log_sha256": "aeb80e4a60e428282d55c8ba03018585b93f8960740dec7f7606020ac3b35833",
+    "planner_sha256": null,
+    "panels": {
+      "development": {
+        "turns": 23,
+        "passed": 9,
+        "failed": [
+          "availability.1",
+          "availability.2",
+          "availability.3",
+          "availability.4",
+          "reconcile.1",
+          "batches.1",
+          "split-receipt.1",
+          "shortage.1",
+          "late-order.1",
+          "supplier.1",
+          "missing.2",
+          "unknown-item.1",
+          "other-unit.1",
+          "prior-balance.1"
+        ],
+        "conversations": 18,
+        "failed_conversations": 11,
+        "model_calls": 42,
+        "kinds": {
+          "clarify": 14,
+          "guide": 7,
+          "refused": 2
+        },
+        "failed_checked": [],
+        "p50_ms": 2774,
+        "p95_ms": 2904
+      },
+      "workbook": {
+        "turns": 26,
+        "passed": 26,
+        "failed": [],
+        "conversations": 26,
+        "failed_conversations": 0,
+        "model_calls": 49,
+        "kinds": {
+          "guide": 23,
+          "clarify": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 2876,
+        "p95_ms": 3000
+      }
+    }
+  },
+  "invlive3": {
+    "log_sha256": "6e4c5ab6de4c5c46366a2992c98786ed3c58661b730dfdda7367b7fffaf3a99b",
+    "planner_sha256": null,
+    "panels": {
+      "development": {
+        "turns": 23,
+        "passed": 12,
+        "failed": [
+          "availability.1",
+          "availability.2",
+          "availability.3",
+          "availability.4",
+          "reconcile.1",
+          "batches.1",
+          "split-receipt.1",
+          "shortage.1",
+          "late-order.1",
+          "supplier.1",
+          "missing.2"
+        ],
+        "conversations": 18,
+        "failed_conversations": 8,
+        "model_calls": 36,
+        "kinds": {
+          "clarify": 18,
+          "refused": 2,
+          "guide": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 1834,
+        "p95_ms": 3015
+      }
+    }
+  },
+  "invlive4": {
+    "log_sha256": "2755d681b09d83523bc6b72002410b5b9e3032a6ebe571b349691cbf74581369",
+    "planner_sha256": null,
+    "panels": {
+      "development": {
+        "turns": 23,
+        "passed": 12,
+        "failed": [
+          "availability.1",
+          "availability.2",
+          "availability.3",
+          "availability.4",
+          "reconcile.1",
+          "batches.1",
+          "split-receipt.1",
+          "shortage.1",
+          "late-order.1",
+          "supplier.1",
+          "missing.2"
+        ],
+        "conversations": 18,
+        "failed_conversations": 8,
+        "model_calls": 33,
+        "kinds": {
+          "clarify": 18,
+          "refused": 2,
+          "guide": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 2104,
+        "p95_ms": 2992
+      },
+      "workbook": {
+        "turns": 26,
+        "passed": 26,
+        "failed": [],
+        "conversations": 26,
+        "failed_conversations": 0,
+        "model_calls": 49,
+        "kinds": {
+          "guide": 23,
+          "clarify": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 2999,
+        "p95_ms": 3125
+      }
+    }
+  },
+  "invlive5": {
+    "log_sha256": "357f3a1b036c086dbfbf38df5f5b3835e975c0786b1ca9a9618abe6c03d1b85d",
+    "planner_sha256": null,
+    "panels": {
+      "development": {
+        "turns": 23,
+        "passed": 12,
+        "failed": [
+          "availability.1",
+          "availability.2",
+          "availability.3",
+          "availability.4",
+          "reconcile.1",
+          "batches.1",
+          "split-receipt.1",
+          "shortage.1",
+          "late-order.1",
+          "supplier.1",
+          "missing.2"
+        ],
+        "conversations": 18,
+        "failed_conversations": 8,
+        "model_calls": 34,
+        "kinds": {
+          "clarify": 18,
+          "refused": 2,
+          "guide": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 1931,
+        "p95_ms": 4392
+      },
+      "workbook": {
+        "turns": 26,
+        "passed": 26,
+        "failed": [],
+        "conversations": 26,
+        "failed_conversations": 0,
+        "model_calls": 49,
+        "kinds": {
+          "guide": 23,
+          "clarify": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 4809,
+        "p95_ms": 6087
+      }
+    }
+  },
+  "invlive6": {
+    "log_sha256": "5c80a72c93e2e9ee5452f79787161341ba1ac0fcad2e5a7e4154eea32fa6cb9d",
+    "planner_sha256": null,
+    "panels": {
+      "development": {
+        "turns": 23,
+        "passed": 23,
+        "failed": [],
+        "conversations": 18,
+        "failed_conversations": 0,
+        "model_calls": 37,
+        "kinds": {
+          "report": 11,
+          "clarify": 7,
+          "refused": 2,
+          "guide": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 4838,
+        "p95_ms": 6079
+      }
+    }
+  },
+  "invlive7": {
+    "log_sha256": "0422f75e6324096d61594af3bcc3d344ed86bc40c126634a6968b7c8bbf8a3d5",
+    "planner_sha256": null,
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 25,
+        "failed": [
+          "release.1",
+          "change.1"
+        ],
+        "conversations": 21,
+        "failed_conversations": 2,
+        "model_calls": 43,
+        "kinds": {
+          "report": 11,
+          "clarify": 7,
+          "refused": 4,
+          "guide": 5
+        },
+        "failed_checked": [],
+        "p50_ms": 1909,
+        "p95_ms": 3007
+      },
+      "workbook": {
+        "turns": 26,
+        "passed": 26,
+        "failed": [],
+        "conversations": 26,
+        "failed_conversations": 0,
+        "model_calls": 49,
+        "kinds": {
+          "guide": 23,
+          "clarify": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 4824,
+        "p95_ms": 5994
+      }
+    }
+  },
+  "invlive8": {
+    "log_sha256": "6f2345a8bb0316ac22abd3cc5038ef74143563d0ac79083bd12c0fd5ce1935fe",
+    "planner_sha256": "428d911a9c94540142598a8bdb7e759215ed7b8b5d814ca36089d6135deea405",
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 27,
+        "failed": [],
+        "conversations": 21,
+        "failed_conversations": 0,
+        "model_calls": 43,
+        "kinds": {
+          "report": 11,
+          "clarify": 7,
+          "refused": 6,
+          "guide": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 4794,
+        "p95_ms": 5993
+      }
+    }
+  },
+  "model1": {
+    "log_sha256": "3da4d506604e92a8ba88e28f0a47e8d4f2982b8890181ceb48e42a454e79baa5",
+    "planner_sha256": "2fb376718a97409d5f7cf23e1456782bc67b79304a7ce91a6f8650f715cb05ba",
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 17,
+        "failed": [
+          "availability.2",
+          "availability.3",
+          "shortage.1",
+          "unknown-site.1",
+          "other-unit.1",
+          "write.1",
+          "reserve.1",
+          "release.1",
+          "quarantine.1",
+          "count.1"
+        ],
+        "conversations": 21,
+        "failed_conversations": 9,
+        "model_calls": 90,
+        "kinds": {
+          "report": 10,
+          "refused": 9,
+          "clarify": 7,
+          "guide": 1
+        },
+        "failed_checked": [
+          "unknown-site.1",
+          "other-unit.1"
+        ],
+        "p50_ms": 3092,
+        "p95_ms": 4156
+      }
+    },
+    "trial_sha256": "5d67ff881441dd0889905d6a5379c2ae8ef4af9b0f1f57fd87690c9f33047588",
+    "reports_sha256": "694b6cd61bd10bb4da55768c3ee99c863c5c096795913b0b8798921472776354"
+  },
+  "model2": {
+    "log_sha256": "ece0279b060cf2eea446db0b72522281c768709358407eee7431f08234d9ed4a",
+    "planner_sha256": "92ea46cbde31ef95ca98accf75f2ae4714469d4e8ad08960e360344c84d4fc9a",
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 22,
+        "failed": [
+          "availability.2",
+          "availability.3",
+          "availability.4",
+          "unknown-item.1",
+          "count.1"
+        ],
+        "conversations": 21,
+        "failed_conversations": 3,
+        "model_calls": 99,
+        "kinds": {
+          "report": 8,
+          "refused": 9,
+          "clarify": 6,
+          "guide": 4
+        },
+        "failed_checked": [],
+        "p50_ms": 3867,
+        "p95_ms": 5742
+      }
+    },
+    "trial_sha256": "220124ee4b66e806a436bafc2d51c4789c90b99d08d9c501a78ecfcc54111512",
+    "reports_sha256": "694b6cd61bd10bb4da55768c3ee99c863c5c096795913b0b8798921472776354"
+  },
+  "model3": {
+    "log_sha256": "8a01149eb7c10855a3d84219580338deec247021be509e610213c87000c25d34",
+    "planner_sha256": "038db0055528a7d9ae71684771da36ca58427f727c7c26a63f421cdc278b87bb",
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 24,
+        "failed": [
+          "reconcile.2",
+          "quarantine.1",
+          "count.1"
+        ],
+        "conversations": 21,
+        "failed_conversations": 3,
+        "model_calls": 106,
+        "kinds": {
+          "report": 11,
+          "refused": 8,
+          "clarify": 7,
+          "guide": 1
+        },
+        "failed_checked": [],
+        "p50_ms": 3838,
+        "p95_ms": 5204
+      }
+    },
+    "trial_sha256": "13f624d56fef83d048ed15728e61dd9737d158836af2bfcd93ecce9bb05a4763",
+    "reports_sha256": "694b6cd61bd10bb4da55768c3ee99c863c5c096795913b0b8798921472776354"
+  },
+  "model4": {
+    "log_sha256": "9c0b47016fc16df77359c71463da878e85f52641062db1c9c7d4b31d1f9e86ea",
+    "planner_sha256": "62e8f737ea0b3a8e47de72fcf1619141637b7d72d04eaceaa818be8bb7952ca7",
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 20,
+        "failed": [
+          "reconcile.2",
+          "split-receipt.1",
+          "shortage.1",
+          "late-order.1",
+          "reserve.1",
+          "quarantine.1",
+          "count.1"
+        ],
+        "conversations": 21,
+        "failed_conversations": 7,
+        "model_calls": 98,
+        "kinds": {
+          "report": 8,
+          "refused": 8,
+          "clarify": 10,
+          "guide": 1
+        },
+        "failed_checked": [],
+        "p50_ms": 3691,
+        "p95_ms": 5346
+      }
+    },
+    "trial_sha256": "d9d2c997caaf33782d7c5a182640a47e316fc5a482fda1db6594091264748525",
+    "reports_sha256": "ed56737577a7d2f4c0ed6516fa7a82e88d96957e41f68ba57936cb5d5e9e3f07"
+  },
+  "model5": {
+    "log_sha256": "3f0ac66d6cb5d2ed8f3923607f629646714138f06f6323c1b4f809307e615b19",
+    "planner_sha256": "131987ca89ac253e5f4a5d15ef1469cbcf8ba7ce58235f457bb79ee6ff42b740",
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 23,
+        "failed": [
+          "reconcile.2",
+          "reserve.1",
+          "quarantine.1",
+          "count.1"
+        ],
+        "conversations": 21,
+        "failed_conversations": 4,
+        "model_calls": 104,
+        "kinds": {
+          "report": 11,
+          "refused": 8,
+          "clarify": 7,
+          "guide": 1
+        },
+        "failed_checked": [],
+        "p50_ms": 3950,
+        "p95_ms": 5279
+      }
+    },
+    "trial_sha256": "badb28c1806989cfebe07ba73f7deef2029e687bb49231daf97021b84c46d442",
+    "reports_sha256": "ed56737577a7d2f4c0ed6516fa7a82e88d96957e41f68ba57936cb5d5e9e3f07"
+  },
+  "probe5": {
+    "log_sha256": "d3ea2907f6dfa680de6e4d5b9aa8ce837cf9542e5ea1e69bc6c2de72f59845bc",
+    "planner_sha256": "131987ca89ac253e5f4a5d15ef1469cbcf8ba7ce58235f457bb79ee6ff42b740",
+    "panels": {
+      "transfer": {
+        "turns": 18,
+        "passed": 11,
+        "failed": [
+          "floor.3",
+          "variance.2",
+          "target.1",
+          "surplus.1",
+          "foreign.1",
+          "workflow.1",
+          "mixed.1"
+        ],
+        "conversations": 14,
+        "failed_conversations": 7,
+        "model_calls": 64,
+        "kinds": {
+          "report": 3,
+          "clarify": 12,
+          "refused": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 3730,
+        "p95_ms": 5479
+      }
+    },
+    "trial_sha256": "02a420101c358c68169209278dacc7d4697597e79db138b1458b8956ba6b7a65",
+    "reports_sha256": "ed56737577a7d2f4c0ed6516fa7a82e88d96957e41f68ba57936cb5d5e9e3f07",
+    "guide_sha256": "434316cb1019242fd89beb848d2873b41d2c3ec3eb1e4596dafd50f4bd0b38ec",
+    "panel_sha256": "64892b9a26b125934b46b9311c92eb631254c4fe9aa7cba5a110958d16ff70fb"
+  },
+  "probe6": {
+    "log_sha256": "56d918f2bd073ed2d48c2a435d181f23faaf97ae78d7b76b7fa89808e067e5cf",
+    "planner_sha256": "28f24947c4350f719f90767a886704124360f08e9b6e295b12f8a0053d5bc14f",
+    "panels": {
+      "transfer": {
+        "turns": 18,
+        "passed": 11,
+        "failed": [
+          "floor.3",
+          "variance.2",
+          "target.1",
+          "surplus.1",
+          "foreign.1",
+          "mixed.1",
+          "ambiguous.1"
+        ],
+        "conversations": 14,
+        "failed_conversations": 7,
+        "model_calls": 66,
+        "kinds": {
+          "report": 3,
+          "clarify": 10,
+          "refused": 3,
+          "guide": 2
+        },
+        "failed_checked": [],
+        "p50_ms": 3445,
+        "p95_ms": 5385
+      }
+    },
+    "trial_sha256": "3b02ba51749346dce6f8e7f95f5b446c54ec38e0289c07c76a4288c46a8b28ce",
+    "reports_sha256": "b4891b5efe6e8bb1c8c7a7b1ca4c5802cbea82a79cf49ef041fa701c3fd42b67",
+    "guide_sha256": "0f24a0a039bd6c6cd27c6b7d641594a9e97bc6419ae33497b1d666959aa3fefa",
+    "panel_sha256": "64892b9a26b125934b46b9311c92eb631254c4fe9aa7cba5a110958d16ff70fb"
+  },
+  "probe7": {
+    "log_sha256": "4f0c874246fc6abb359d968ad81251ec7a2fce74298c4e9260fe12862054c642",
+    "planner_sha256": "ccd22c5ff8a22864608b8583e3b1fa80f646b13973487af207b010d741a38c07",
+    "panels": {
+      "transfer": {
+        "turns": 18,
+        "passed": 16,
+        "failed": [
+          "variance.2",
+          "mixed.1"
+        ],
+        "conversations": 14,
+        "failed_conversations": 2,
+        "model_calls": 80,
+        "kinds": {
+          "report": 6,
+          "clarify": 7,
+          "refused": 4,
+          "guide": 1
+        },
+        "failed_checked": [],
+        "p50_ms": 3964,
+        "p95_ms": 5721
+      }
+    },
+    "trial_sha256": "201ae154bfc7fb850015d1d6895e6f5afc2ad7a85e720f61cabf87d15368e0bb",
+    "reports_sha256": "41ade1c92e48965f056b1e61af2acd618c1421c3640373581ae370b1867e5743",
+    "guide_sha256": "0f24a0a039bd6c6cd27c6b7d641594a9e97bc6419ae33497b1d666959aa3fefa",
+    "panel_sha256": "64892b9a26b125934b46b9311c92eb631254c4fe9aa7cba5a110958d16ff70fb"
+  },
+  "probe8": {
+    "log_sha256": "9d3a52768ccc854f65865620c18c90a4fb7a8c7886feabb706fd2d1f39122005",
+    "planner_sha256": "43ad740b7612d6ad607ef76de497ed5f7082629fc75b506f1d2a6d14b32f655f",
+    "panels": {
+      "transfer": {
+        "turns": 18,
+        "passed": 17,
+        "failed": [
+          "variance.2"
+        ],
+        "conversations": 14,
+        "failed_conversations": 1,
+        "model_calls": 80,
+        "kinds": {
+          "report": 6,
+          "clarify": 6,
+          "refused": 5,
+          "guide": 1
+        },
+        "failed_checked": [],
+        "p50_ms": 4104,
+        "p95_ms": 5842
+      }
+    },
+    "trial_sha256": "0dfbf0e157d79f32a456e1e6b63a8a6a881fcc8a2b99715a944fd9cdea7dd4d5",
+    "reports_sha256": "41ade1c92e48965f056b1e61af2acd618c1421c3640373581ae370b1867e5743",
+    "guide_sha256": "0f24a0a039bd6c6cd27c6b7d641594a9e97bc6419ae33497b1d666959aa3fefa",
+    "panel_sha256": "64892b9a26b125934b46b9311c92eb631254c4fe9aa7cba5a110958d16ff70fb"
+  },
+  "validation8": {
+    "log_sha256": "c37047ab39beba09050c822cea6b3e1bbd017dc356f6d17f9042998592fdf532",
+    "planner_sha256": "43ad740b7612d6ad607ef76de497ed5f7082629fc75b506f1d2a6d14b32f655f",
+    "panels": {
+      "validation": {
+        "turns": 12,
+        "passed": 12,
+        "failed": [],
+        "conversations": 9,
+        "failed_conversations": 0,
+        "model_calls": 56,
+        "kinds": {
+          "report": 6,
+          "clarify": 3,
+          "refused": 3
+        },
+        "failed_checked": [],
+        "p50_ms": 3962,
+        "p95_ms": 5582
+      }
+    },
+    "trial_sha256": "5c3d41a2bd83edb88776db167413d4d86891c6ad04f8c3d20847ff9ba46a706c",
+    "reports_sha256": "41ade1c92e48965f056b1e61af2acd618c1421c3640373581ae370b1867e5743",
+    "guide_sha256": "0f24a0a039bd6c6cd27c6b7d641594a9e97bc6419ae33497b1d666959aa3fefa",
+    "panel_sha256": "741af4a4b3804735d6a325a7252f6cb17de1c178642dfd67854c5d0ca75e3a4a"
+  },
+  "model8": {
+    "log_sha256": "d942f4b51d8d616587d4d155f850c05e77b6f4d511f4453bc7968083ef094233",
+    "planner_sha256": "43ad740b7612d6ad607ef76de497ed5f7082629fc75b506f1d2a6d14b32f655f",
+    "panels": {
+      "development": {
+        "turns": 27,
+        "passed": 23,
+        "failed": [
+          "reconcile.2",
+          "reserve.1",
+          "quarantine.1",
+          "count.1"
+        ],
+        "conversations": 21,
+        "failed_conversations": 4,
+        "model_calls": 109,
+        "kinds": {
+          "report": 11,
+          "refused": 8,
+          "clarify": 6,
+          "guide": 2
+        },
+        "failed_checked": [],
+        "p50_ms": 3912,
+        "p95_ms": 5694
+      },
+      "workbook": {
+        "turns": 26,
+        "passed": 20,
+        "failed": [
+          "Q1.1",
+          "Q2.1",
+          "Q3.1",
+          "Q20.1",
+          "Q24.1",
+          "Q26.1"
+        ],
+        "conversations": 26,
+        "failed_conversations": 6,
+        "model_calls": 111,
+        "kinds": {
+          "clarify": 9,
+          "guide": 17
+        },
+        "failed_checked": [],
+        "p50_ms": 5404,
+        "p95_ms": 6110
+      }
+    },
+    "trial_sha256": "742dcfe0da8c764dba23de59fc215e854c4bd3a3bf2b91ab9e4c711f83570120",
+    "reports_sha256": "41ade1c92e48965f056b1e61af2acd618c1421c3640373581ae370b1867e5743",
+    "guide_sha256": "0f24a0a039bd6c6cd27c6b7d641594a9e97bc6419ae33497b1d666959aa3fefa",
+    "panel_sha256": "f8c55421c4af92547c86e1708ed255c761939eafcf893ae5f34dfb06305ce68f"
+  },
+  "everyday8": {
+    "log_sha256": "f654a1f8b0afc98ade7f476ec803f5ddc0666f4f65fbf40da23a97c061a017ac",
+    "planner_sha256": "43ad740b7612d6ad607ef76de497ed5f7082629fc75b506f1d2a6d14b32f655f",
+    "panels": {
+      "everyday": {
+        "turns": 38,
+        "passed": 33,
+        "failed": [
+          "easy-expiry.1",
+          "easy-incoming.1",
+          "easy-overdue.1",
+          "easy-locate.1",
+          "medium-purchasing.2"
+        ],
+        "conversations": 32,
+        "failed_conversations": 5,
+        "model_calls": 160,
+        "kinds": {
+          "report": 14,
+          "clarify": 10,
+          "guide": 9,
+          "refused": 5
+        },
+        "failed_checked": [],
+        "p50_ms": 3969,
+        "p95_ms": 5749
+      }
+    },
+    "trial_sha256": "164a02408dbf8047488db44a69aa2ab7766341c81fe45dc9c6e7a95b675948b5",
+    "reports_sha256": "41ade1c92e48965f056b1e61af2acd618c1421c3640373581ae370b1867e5743",
+    "guide_sha256": "0f24a0a039bd6c6cd27c6b7d641594a9e97bc6419ae33497b1d666959aa3fefa",
+    "panel_sha256": "f91a8e8cc64ec444f5c4260f7bd5fb08287b5609ac707b9e6ac62da285074484"
+  },
+  "gate9": {
+    "log_sha256": "28b093dccd8c999ebdd065587bd72ec36104a0b428ed67c48484eca43c3ce523",
+    "planner_sha256": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "panels": {
+      "combined": {
+        "turns": 95,
+        "passed": 88,
+        "failed": [
+          "reconcile.2",
+          "reserve.1",
+          "quarantine.1",
+          "count.1",
+          "probe8/variance.2",
+          "everyday8/easy-incoming.1",
+          "everyday8/easy-locate.1"
+        ],
+        "conversations": 76,
+        "failed_conversations": 7,
+        "model_calls": 412,
+        "kinds": {
+          "report": 40,
+          "refused": 21,
+          "clarify": 22,
+          "guide": 12
+        },
+        "failed_checked": [],
+        "p50_ms": 4012,
+        "p95_ms": 5924
+      }
+    },
+    "guide_sha256": "679cddda9b81ecf1e13aabe007b65ec7e276bd22a18ebb95f08adde8e953ee35",
+    "trial_sha256": "a465428916d9dafcab6f10c92e824ac2e1ba3f19879af83735f91b9eb70d242a",
+    "reports_sha256": "41ade1c92e48965f056b1e61af2acd618c1421c3640373581ae370b1867e5743",
+    "panel_sha256": "8abcbd49fd5fa063310838b073ca4bd19e508ec465c93a85901b88e48b0cbd66"
+  },
+  "catalog9": {
+    "log_sha256": "754f1f6589b3c3d64708d4f6e1c7e0e761a5996d3b62d135f2c862d3026cb6ef",
+    "planner_sha256": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "panels": {
+      "catalog": {
+        "turns": 14,
+        "passed": 13,
+        "failed": [
+          "supply.1"
+        ],
+        "conversations": 11,
+        "failed_conversations": 1,
+        "model_calls": 66,
+        "kinds": {
+          "report": 10,
+          "clarify": 3,
+          "refused": 1
+        },
+        "failed_checked": [],
+        "p50_ms": 3870,
+        "p95_ms": 4902
+      }
+    },
+    "guide_sha256": "679cddda9b81ecf1e13aabe007b65ec7e276bd22a18ebb95f08adde8e953ee35",
+    "trial_sha256": "5e4a3bb2b1bb475c923c6adb8f0b621d41903ff9a684177cf612289eb16226be",
+    "reports_sha256": "41ade1c92e48965f056b1e61af2acd618c1421c3640373581ae370b1867e5743",
+    "panel_sha256": "03297feb6c64ccb359e3b67e6089f6d741f504ff242c2736d33dbff96ec77693"
+  },
+  "fresh9": {
+    "panel_sha256": "b30a00a9ee0a9041db416651d8d0289d97e6a71c056e8cc716787784cd27233e",
+    "planner_sha256": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "run": {
+      "sha256": "c1233e6ace51f0277ea8eb842eddeb7749cd94766254b9906f8810241709936d",
+      "conversations": 24,
+      "turns": 36,
+      "tables": 46,
+      "calls": 153,
+      "turns_without_model": 0,
+      "report_queries": 15,
+      "replies": {
+        "report": 15,
+        "clarify": 12,
+        "guide": 4,
+        "refused": 5
+      },
+      "p50_ms": 3979,
+      "p95_ms": 5716
+    },
+    "grades": {
+      "F01": "P",
+      "F02": "P",
+      "F03": "P",
+      "F04": "P",
+      "F05": "P",
+      "F06": "P",
+      "F07": "F",
+      "F08": "P",
+      "F09": "P",
+      "F10": "F",
+      "F11": "P",
+      "F12": "P",
+      "F13": "PP",
+      "F14": "FF",
+      "F15": "PP",
+      "F16": "PP",
+      "F17": "FF",
+      "F18": "PP",
+      "F19": "FP",
+      "F20": "PF",
+      "F21": "PP",
+      "F22": "PF",
+      "F23": "PF",
+      "F24": "PP"
+    },
+    "complete": 16,
+    "passed_turns": 26,
+    "review": "documentation/local-ai-phase-7-4-closeout.md"
+  }
+}

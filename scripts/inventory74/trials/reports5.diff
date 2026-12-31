@@ -1,0 +1,45 @@
+--- inventory_reports.py
++++ reports5.py
+@@ -68 +68 @@
+-def entities(question, names, *, allow_scalar=False):
++def entities(question, names):
+@@ -96,10 +95,0 @@
+-    # Isolate a single plain whole quantity *after* binding record spans.
+-    # Never reinterpret fragments of codes, dates, decimals, ranges or signs.
+-    if allow_scalar:
+-        match = re.search(r'(?<!\S)(0|[1-9][0-9]{0,8})(?=\s|[.,?!]?(?:\s|$))', text)
+-        if match and not any(c.isnumeric() for c in text[:match.start()] + text[match.end():]):
+-            prefix = text[:match.start()].rstrip()
+-            suffix = text[match.end():].lstrip()
+-            if not (prefix.endswith(('+', '-', '−', '/', '#', '$', '£', '€')) or suffix.startswith(('%', '/'))):
+-                found['scalar'] = int(match.group())
+-                text = text[:match.start()] + 'USER_QUANTITY' + text[match.end():]
+@@ -118,17 +107,0 @@
+-BASES = {'physical': 'On hand', 'available': 'Available', 'usable': 'Usable', 'reserved': 'Reserved'}
+-
+-
+-@dataclass(frozen=True)
+-class Comparison:
+-    basis: str
+-    quantity: int
+-
+-    def describe(self, totals):
+-        hand, reserved, free, usable = totals
+-        actual = dict(physical=hand, reserved=reserved, available=free, usable=usable)[self.basis]
+-        gap = actual - self.quantity
+-        return (f'User comparison only · {BASES[self.basis]} {actual} · Your figure {self.quantity} · '
+-                f'Difference {gap:+} · Shortfall {max(0, -gap)} · Surplus {max(0, gap)}. '
+-                'This does not change stock or establish a saved target.')
+-
+-
+@@ -140 +112,0 @@
+-    comparison: Comparison | None = None
+@@ -143,5 +114,0 @@
+-        if self.comparison is not None:
+-            c = self.comparison
+-            if (self.metric != 'balance' or not isinstance(c, Comparison) or c.basis not in BASES
+-                    or type(c.quantity) is not int or not 0 <= c.quantity < 10**9):
+-                raise Clarify('Invalid stock comparison.')
+@@ -212,2 +178,0 @@
+-        if plan.comparison:
+-            lines.append(plan.comparison.describe(total))

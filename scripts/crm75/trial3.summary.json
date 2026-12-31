@@ -1,0 +1,59 @@
+{
+  "scores": {
+    "field": {
+      "complete": 9,
+      "conversations": 12,
+      "passed": 13,
+      "turns": 16
+    },
+    "easy": {
+      "complete": 9,
+      "conversations": 12,
+      "passed": 9,
+      "turns": 12
+    },
+    "medium": {
+      "complete": 10,
+      "conversations": 12,
+      "passed": 22,
+      "turns": 24
+    },
+    "challenge": {
+      "complete": 7,
+      "conversations": 7,
+      "passed": 8,
+      "turns": 8
+    },
+    "transfer": {
+      "complete": 8,
+      "conversations": 12,
+      "passed": 12,
+      "turns": 16
+    },
+    "workbook": {
+      "complete": 19,
+      "conversations": 24,
+      "passed": 19,
+      "turns": 24
+    }
+  },
+  "read_only_transactions": 31,
+  "core_unchanged": true,
+  "decisions": 282,
+  "sources": {
+    "scripts/crm75/panel.json": "d7c3f4eabe38431f7b07e34f27d7abe22407e1b44c5ef19587d5eba2e335f76e",
+    "scripts/crm75/transfer.json": "e5cf198f45fb687967dac6b582d2e6a12ccb1915a8bfa4457ada8c820c700604",
+    "scripts/crm75/field.json": "df1d189210916040445c314161de249e61bd7197569953bd143b1c0cfcbcc101",
+    "scripts/crm75/fixture.py": "72e4c5195c87c5357099dcf3fc536e0bbeceafa80ca9cca706ae66b2e14e3fce",
+    "scripts/crm75/evaluate.py": "d56ae81455e1f05f6576ae8adda362de1fc3814b9231ec4537ea44e3e2dbf529",
+    "operations_nerd/umbrella/crm_ai.py": "d36a2c8a328e18990eafac04a23a82913fefb18d1aaf88ee7df83001c1951085",
+    "operations_nerd/umbrella/crm_guide.py": "c7359039ed72e30c534272aa5497940e70911b636d5ba3e5e3ac64994c25bee8",
+    "operations_nerd/umbrella/crm_reports.py": "4776aa15b6f32f30fff9b894e4317c103e741cc26a3472eb0b05acca242ad99c",
+    "operations_nerd/umbrella/inventory_ai.py": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "operations_nerd/umbrella/local_ai.py": "9451f90431030cb7c7afeab21bf1a6af0d58d7ccf3cbd5473df7c54c33b98961",
+    "local_ai/application.sha256": "cf9996d7cd94291cafd1c516fd1691fb537d6baef99e1384b4485d33c3f87074",
+    "local_ai/mlx/runtime.sha256": "5972308bc82037f185576cc0bba24379ce9664341beded57cb7804ae60050b71"
+  },
+  "transcript_sha256": "030dc070752a4ab1549dc91b41f337804f679077e38f901129a2cadb44b26abf",
+  "workbook_sha256": "6b7d16f13afbccf09e93945eb575eb26ce589b2c032b03c8432ef543df075aee"
+}

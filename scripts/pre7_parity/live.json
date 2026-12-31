@@ -1,0 +1,141 @@
+{
+  "mode": "live",
+  "source_revision": "a8f65405157dfe63fdddf706381e31f0ce0caa5c",
+  "anchor": "2026-12-19",
+  "node": "v26.12.1",
+  "python": "3.12.16",
+  "platform": "macOS-27.3.1-arm64-arm-64bit",
+  "cases": 3,
+  "turns": 6,
+  "differences": [],
+  "locked_mismatches": [],
+  "panels": {
+    "fresh": {
+      "control109": {
+        "withheld": 2
+      },
+      "source": {
+        "withheld": 1,
+        "passed": 1
+      },
+      "target": {
+        "withheld": 1,
+        "passed": 1
+      },
+      "audit": {
+        "verified": 2,
+        "preserved": 1,
+        "pending": 1,
+        "amendments": 1
+      },
+      "gained_vs_109": [
+        "R6-073"
+      ],
+      "lost_vs_109": [],
+      "newly_incorrect_vs_109": []
+    },
+    "everyday": {
+      "control109": {
+        "incorrect": 1
+      },
+      "source": {
+        "passed": 1
+      },
+      "target": {
+        "passed": 1
+      },
+      "audit": {
+        "verified": 2,
+        "amendments": 1
+      },
+      "gained_vs_109": [
+        "DS-23"
+      ],
+      "lost_vs_109": [],
+      "newly_incorrect_vs_109": []
+    }
+  },
+  "trajectory_sha256": {
+    "source": "48fffd21999b5c5d9f434d7cc89bad2805870472ea0c2e8e55178f434f6e9e97",
+    "target": "48fffd21999b5c5d9f434d7cc89bad2805870472ea0c2e8e55178f434f6e9e97"
+  },
+  "source": {
+    "calls": {
+      "live/stock": 39,
+      "live/output": 3,
+      "live/coverage": 6,
+      "live/relation": 3
+    },
+    "timings": {
+      "stock": {
+        "n": 39,
+        "p50_ms": 877.3,
+        "p95_ms": 2539.8
+      },
+      "output": {
+        "n": 3,
+        "p50_ms": 1162.4,
+        "p95_ms": 1250.5
+      },
+      "coverage": {
+        "n": 6,
+        "p50_ms": 1019.6,
+        "p95_ms": 1121.1
+      },
+      "relation": {
+        "n": 3,
+        "p50_ms": 553.2,
+        "p95_ms": 648.7
+      },
+      "turn": {
+        "n": 6,
+        "p50_ms": 9090.5,
+        "p95_ms": 11230.4
+      }
+    }
+  },
+  "target": {
+    "calls": {
+      "live/stock": 39,
+      "live/output": 3,
+      "live/coverage": 6,
+      "live/relation": 3
+    },
+    "timings": {
+      "stock": {
+        "n": 39,
+        "p50_ms": 867.1,
+        "p95_ms": 2502.7
+      },
+      "output": {
+        "n": 3,
+        "p50_ms": 1115.2,
+        "p95_ms": 1203.5
+      },
+      "coverage": {
+        "n": 6,
+        "p50_ms": 1015.2,
+        "p95_ms": 1088.0
+      },
+      "relation": {
+        "n": 3,
+        "p50_ms": 554.4,
+        "p95_ms": 651.8
+      },
+      "turn": {
+        "n": 6,
+        "p50_ms": 9203.6,
+        "p95_ms": 11180.7
+      }
+    }
+  },
+  "targeted_turns": {
+    "passed": 5,
+    "withheld": 1
+  },
+  "ids": [
+    "R6-009",
+    "R6-073",
+    "DS-23"
+  ]
+}

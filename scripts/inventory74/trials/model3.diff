@@ -1,0 +1,20 @@
+--- model5.py
++++ model3.py
+@@ -211,5 +210,0 @@
+-    # A workflow match alone cannot establish that the user wants instructions.
+-    if topic == 'action' and purpose not in ('instructions', 'perform_change'):
+-        return reply(WRITE + '\n' + UNCLEAR_STEP, 'refused', payload.context)
+-    if topic in ('guide', 'unknown') and purpose == 'refine':
+-        raise Clarify(UNCLEAR_STEP)
+@@ -257 +251,0 @@
+-    scoped = prior_report and prior_report.location and not location
+@@ -259 +253 @@
+-                              limitation=['none', *LIMITATIONS], sites=['keep', 'all_sites'])
++                              limitation=['none', *LIMITATIONS])
+@@ -271,2 +264,0 @@
+-    if scoped and (dimensions['sites'] == 'all_sites') != all_sites:
+-        raise Clarify('Should I keep the previous location or check all locations?')
+@@ -318,3 +309,0 @@
+-    except reports.UnboundNumber as error:
+-        # An unsupported quantity or date cannot be carried into another report.
+-        result = reply(str(error))

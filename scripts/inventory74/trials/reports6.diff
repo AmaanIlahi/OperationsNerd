@@ -1,0 +1,6 @@
+--- inventory_reports.py
++++ reports6.py
+@@ -127,2 +127 @@
+-        hand, reserved, free, usable = totals
+-        actual = dict(physical=hand, reserved=reserved, available=free, usable=usable)[self.basis]
++        actual = dict(zip(BASES, totals, strict=True))[self.basis]

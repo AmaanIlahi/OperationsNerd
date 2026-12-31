@@ -1,0 +1,15 @@
+--- inventory_guide.py
++++ guide8.py
+@@ -130,6 +130,4 @@
+-        "In Shipping, check the order, active reservations and existing drafts first. "
+-        "Use Create shipment for the customer order and Add shipment line for each stock reservation "
+-        "and quantity. For a full shipment, verify that every outstanding line is covered before dispatch. "
+-        "For a partial shipment, include only ready units and leave the remainder for a later draft. "
+-        "Dispatch shipment moves every line in the selected draft. Review it before entering Carrier, "
+-        "Dispatch date and Tracking reference.",
++        "In Shipping, use an active reservation or Reserve available stock. Choose Create shipment for "
++        "that order, then Add shipment line for only the units ready now. Use Dispatch shipment with "
++        "Carrier, Dispatch date and Tracking reference. Dispatch moves all lines in that draft. "
++        "Create another shipment for the remaining units later.",
+@@ -181 +178,0 @@
+-    "receipt_purchase_order": GUIDE["receipt_purchase_order"][1],

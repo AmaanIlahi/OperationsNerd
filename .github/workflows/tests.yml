@@ -3,7 +3,7 @@ name: tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, local-ai]
 
 permissions:
   contents: read
@@ -14,6 +14,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -22,6 +25,8 @@ jobs:
             requirements.txt
             requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - name: Check frozen local AI, browser controls and all module APIs
+        run: python -B scripts/local_ai_regression.py
       - name: Run test scripts
         env:
           LLM_PROVIDER: stub

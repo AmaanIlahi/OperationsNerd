@@ -1,0 +1,71 @@
+"""Run only on a disposable PostgreSQL cluster. Add --live for the local GPU."""
+import argparse
+import atexit
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+def main():
+    import fasteners
+    import pgserver
+    from pgserver.postgres_server import PostgresServer
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--live', action='store_true')
+    modules = parser.add_mutually_exclusive_group()
+    modules.add_argument('--inventory', action='store_true')
+    modules.add_argument('--crm', action='store_true')
+    parser.add_argument('--crm-output', type=Path, help='New CRM transcript path for a live evaluation')
+    parser.add_argument('--holdout', type=Path, help='New output file for the frozen inventory evaluation')
+    parser.add_argument('--fixture-only', action='store_true', help='Validate the holdout database without asking questions')
+    parser.add_argument('--workbook', type=Path, help='Also evaluate the pinned development questions')
+    args = parser.parse_args()
+    if args.holdout or args.fixture_only:
+        if not args.inventory or args.workbook or (args.live, bool(args.holdout)) != (not args.fixture_only, not args.fixture_only):
+            parser.error('Use --inventory with either --fixture-only or --live --holdout NEWFILE')
+        if args.holdout:
+            args.holdout = args.holdout.resolve()
+    if args.crm_output and not (args.live and args.crm):
+        parser.error('--crm-output requires --crm --live')
+    if args.workbook and not (args.live and (args.inventory or args.crm)):
+        parser.error('--workbook requires --live with --inventory or --crm')
+    root = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(root), str(root/'operations_nerd')]
+    for key in list(os.environ):
+        if key.startswith(('PG', 'OPERATIONS_', 'DATABASE_', 'APP_ENV')):
+            del os.environ[key]
+    os.environ.update(PYTHON_DOTENV_DISABLED='1', LLM_PROVIDER='stub')
+    with TemporaryDirectory(prefix='ops-ai-') as tmp, ExitStack() as stack:
+        PostgresServer._lock = fasteners.InterProcessLock(str(Path(tmp)/'pg.lock'))
+        server = pgserver.get_server(Path(tmp)/'data', cleanup_mode='stop')
+        stack.callback(atexit.unregister, server._cleanup)
+        stack.callback(server._cleanup)
+        os.environ.update(OPERATIONS_TEST_DATABASE_URL=server.get_uri(), OPERATIONS_BACKUP_DIR=tmp)
+        from tests_integration.test_local_ai import LocalAnalytics
+        suite = LocalAnalytics
+        if args.crm:
+            from tests_integration.test_crm_ai import CRMTests
+            suite = CRMTests
+            suite.workbook = args.workbook.resolve() if args.workbook else None
+            suite.output = args.crm_output.resolve() if args.crm_output else None
+        if args.inventory:
+            from tests_integration.test_inventory_ai import InventoryTests
+            suite = InventoryTests
+            if args.workbook:
+                suite.workbook = args.workbook.resolve()
+        if args.holdout or args.fixture_only:
+            from scripts.inventory74.evaluate import run
+            class FrozenInventory(InventoryTests):
+                def live_smoke(self):
+                    run(self.local, args.holdout)
+            suite = FrozenInventory
+        tests = (unittest.TestSuite([suite('live_smoke')]) if args.live or args.fixture_only
+                 else unittest.defaultTestLoader.loadTestsFromTestCase(suite))
+        return int(not unittest.TextTestRunner(verbosity=2).run(tests).wasSuccessful())
+
+
+if __name__ == '__main__':
+    sys.exit(main())

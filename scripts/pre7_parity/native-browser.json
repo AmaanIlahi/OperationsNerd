@@ -1,0 +1,13 @@
+{
+  "inference": "live",
+  "unchanged": true,
+  "counts": [
+    "Delivered shipments\n2026-12-29 \u2013 2026-12-29 UTC\nCount \u00b7 1",
+    "Delivered shipments\n2026-12-23 \u2013 2026-12-29 UTC\nCount \u00b7 1",
+    "Delivered shipments\n2026-12-29 \u2013 2026-12-29 UTC\nCount \u00b7 1"
+  ],
+  "reset": true,
+  "discardedDraft": true,
+  "syncRequests": 1,
+  "chatRequests": 0
+}
