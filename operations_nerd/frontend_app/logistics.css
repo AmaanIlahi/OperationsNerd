@@ -23,7 +23,25 @@ main.logistics-wide #chat-pane { display: none; }
 .logistics-receipt-line { padding: 12px; margin: 10px 0; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
 .logistics-table-caption { margin: 7px 0; color: var(--muted); }
 .logistics-status:empty { display: none; }
+.logistics-topics { display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.logistics-topics button { border-color: transparent; background: transparent; }
+.logistics-topics button[aria-pressed="true"], .logistics-topics button[aria-pressed="true"]:hover { background: var(--green); color: var(--accent-text); font-weight: 650; }
+.logistics-local-ai { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 32%); gap: 24px; }
+.logistics-local-ai .row h3 { margin-bottom: 0; }
+.logistics-local-ai .muted { font-size: 12px; }
+.logistics-local-ai textarea { display: block; margin-top: 7px; font-weight: normal; line-height: 1.6; }
+.logistics-local-ai aside { background: var(--bg); padding: 18px; border-radius: 12px; align-self: start; }
+.logistics-local-ai aside h4 { margin: 0 0 12px; }
+.logistics-local-ai aside button { display: block; width: 100%; text-align: left; margin: 8px 0; overflow-wrap: anywhere; }
+.logistics-local-ai aside p { margin-bottom: 0; }
+.logistics-answer:not(:empty) { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+.logistics-answer p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+@media (max-width: 800px) {
+  .logistics-local-ai { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
 @media (max-width: 600px) {
+  .logistics-topics { width: 100%; }
+  .logistics-topics button { flex: 1; min-height: 44px; padding: 8px; }
   .logistics-grid, .logistics-mapping, .logistics-form-grid { grid-template-columns: minmax(0, 1fr); }
   .logistics-card { padding: 12px; }
   header nav { width: 100%; }

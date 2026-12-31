@@ -11,7 +11,6 @@ const LogisticsUI = (() => {
     order: {label: 'Customer orders', names: ['customer order', 'order'], fields: {number: ['Order number', 'text'], currency: ['Currency', 'text'], date: ['Order date', 'date', true]}, links: {customer: 'customer'}},
     order_line: {label: 'Order lines', names: ['order line', 'customer order line'], fields: {quantity: ['Quantity', 'number'], unit_price_minor: ['Unit price (minor units)', 'number'], required_by: ['Required by', 'date'], budget_minor: ['Budget (minor units)', 'number', true]}, links: {order: 'order', item: 'item'}},
   };
-  const tabs = ['Orders', 'Purchasing', 'Receiving', 'Shipping', 'Stock', 'Import', 'Reports'];
   const tabByBusiness = new Map();
   const noticesByBusiness = new Map();
   const importsByBusiness = new Map();
@@ -58,7 +57,7 @@ const LogisticsUI = (() => {
       } else if (nerd.status === 'enabled') {
         await api('POST', path + '/logistics/commands/sync_records', {idempotency_key: requestKey()});
         if (!isCurrent()) return;
-        await workspace(ctx, body, nerd);
+        await workspace(ctx, body, nerd, result.local_ai === true, result.inventory_ai === true);
       } else {
         mapping(ctx, body, nerd);
       }
@@ -174,7 +173,121 @@ const LogisticsUI = (() => {
       form, proposalBox);
   }
 
-  async function workspace(ctx, target, nerd) {
+  function localTopics(ctx, path, items) {
+    const {el, fill} = ctx;
+    const body = el('div');
+    let active = null, generation = 0;
+    // Use the loaded display snapshot only. The server resolves each submitted
+    // question independently against the current business and approved mappings.
+    const sku = items.filter(row => !row.core_unavailable).map(row => row.snapshot?.sku)
+      .find(value => typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N}._/-]{0,119}$/u.test(value));
+    const examples = [
+      ...(sku ? ['How much of ' + sku + ' is available?', 'Show the stock movement ledger for ' + sku] : []),
+      'How do I record opening stock?', 'Can I put a lot on hold?'
+    ];
+    const buttons = ['Delivery counts', 'Inventory'].map((text, index) => el('button', {
+      type: 'button', text, onclick: () => choose(index),
+    }));
+    function choose(index) {
+      if (active === index || !ctx.isCurrent()) return;
+      active = index;
+      const turn = ++generation;
+      buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+      // Remount to discard the draft, answer and opaque token. A late response
+      // must stay discarded even after switching back to the same topic.
+      fill(body, localAnalytics({...ctx, isCurrent: () => turn === generation && ctx.isCurrent()},
+        path, index === 1 ? examples : null));
+    }
+    choose(0);
+    return el('div', null, el('div', {class: 'logistics-topics', role: 'group', 'aria-label': 'Local AI topic'}, buttons), body);
+  }
+
+  // Only this mounted panel holds a follow-up token. Never use the CRM chat
+  // history or refresh the workspace (which would trigger a record sync).
+  function localAnalytics({el, fill, api, isCurrent}, path, inventoryExamples = null) {
+    const inventory = inventoryExamples !== null;
+    const labels = {report: 'Verified inventory report', guide: 'Inventory guide',
+      clarify: 'More detail needed', refused: 'Request unavailable'};
+    let context = null, sequence = 0;
+    const input = el('textarea', {rows: 3, required: true, maxLength: 1000, autocomplete: 'off',
+      autocorrect: 'off', placeholder: inventory ? 'Ask for help or include an item name or SKU…' :
+        'Ask for a count and include a date or period…', onkeydown: event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+          event.preventDefault();
+          input.form.requestSubmit();
+        }
+      }});
+    input.spellcheck = false;
+    const answer = el('div', {class: 'logistics-answer', role: 'status', 'aria-atomic': 'true'});
+    const ask = el('button', {type: 'submit', class: 'primary', text: 'Ask locally'});
+    const questions = inventoryExamples || ['Count deliveries yesterday.', 'How many shipments were dispatched last week?',
+      'How many receipts were recorded last month?'];
+    const examples = questions.map(text => el('button', {type: 'button', text, onclick: () => {
+      input.value = text;
+      input.focus();
+    }}));
+    function setBusy(busy) {
+      for (const control of [ask, input, ...examples]) control.disabled = busy;
+    }
+    const clear = el('button', {type: 'button', text: 'Reset', onclick: () => {
+      ++sequence;
+      context = null;
+      setBusy(false);
+      fill(answer);
+      input.value = '';
+      input.focus();
+    }});
+    async function submit(event) {
+      event.preventDefault();
+      const question = input.value.trim();
+      if (!question || ask.disabled || !isCurrent() || !input.isConnected) return;
+      const turn = ++sequence;
+      const current = () => turn === sequence && isCurrent() && input.isConnected;
+      setBusy(true);
+      fill(answer, el('span', {class: 'spinner', 'aria-hidden': 'true'}), inventory ? 'Checking locally…' : 'Checking local records…');
+      try {
+        const route = inventory ? '/inventory/local-ai' : '/local-ai';
+        const reply = await api('POST', path + route, {question, context}, 60000);
+        if (!current()) return;
+        if (typeof reply?.answer !== 'string' || !reply.answer.trim() || typeof reply.checked !== 'boolean' ||
+            (reply.context != null && typeof reply.context !== 'string')) throw new Error('Invalid local response');
+        if (inventory && (typeof reply.kind !== 'string' || !Object.hasOwn(labels, reply.kind) ||
+            reply.checked !== (reply.kind === 'report'))) throw new Error('Invalid inventory response');
+        context = reply.context || null;
+        input.value = '';
+        fill(answer, el('p', {class: 'muted', text: question}),
+          el('strong', {text: inventory ? labels[reply.kind] : reply.checked ? 'Verified count' : 'No verified count'}),
+          el('p', {text: reply.answer}), context ? el('span', {class: 'muted', text: 'Ask a follow-up or reset to start over.'}) : null);
+      } catch {
+        if (!current()) return;
+        context = null;
+        fill(answer, el('div', {class: 'warn', text: 'Local AI is unavailable. Follow-ups have been reset. Try your full question again.'}));
+      } finally {
+        if (current()) {
+          setBusy(false);
+          answer.scrollIntoView({block: 'nearest'});
+        }
+      }
+    }
+    return el('section', {class: 'logistics-card logistics-local-ai', 'aria-label': 'Local AI'},
+      el('form', {onsubmit: submit, autocomplete: 'off'},
+        el('div', {class: 'row'}, el('h3', {text: inventory ? 'Ask about inventory' : 'Ask about logistics'}),
+          el('span', {class: 'badge ok', text: inventory ? 'Read-only' : 'Read-only · Pre7'})),
+        el('p', {text: inventory
+          ? 'Get instructions or check current inventory by exact item name or SKU. You make any changes yourself in Logistics. Only balances and the stock ledger can be filtered by location.'
+          : 'Count delivered shipments, dispatches and goods receipts over the last 182 days through yesterday (UTC).'}),
+        el('label', {class: 'logistics-field'}, 'Your question', input),
+        el('div', {class: 'row'}, ask, clear, el('span', {class: 'muted', text: inventory
+          ? 'Questions stay local. Switching topics or leaving this tab clears the conversation.'
+          : 'Questions stay local. Leaving this tab clears the conversation.'})),
+        answer),
+      el('aside', null, el('h4', {text: 'Try a question'}), examples,
+        el('p', {class: 'muted', text: inventory
+          ? 'You can also check lots, outstanding purchases, uncovered demand, overdue orders and supplier timing.'
+          : 'Freight charges, weight and transit times are unavailable.'})));
+  }
+
+  async function workspace(ctx, target, nerd, localAI, inventoryAI) {
     const {el, fill, business, api, isCurrent} = ctx;
     const path = `/businesses/${business.id}/logistics`;
     const data = await api('GET', path + '/workspace');
@@ -495,17 +608,22 @@ const LogisticsUI = (() => {
           : el('p', {class: 'muted', text: 'Enable Accounting and record customer invoice payments to view their timing here.'})),
         cleanRows(report.limitations).length ? el('div', {class: 'logistics-card'}, el('h3', {text: 'Report coverage'}), el('ul', null, report.limitations.map(text => el('li', {text})))) : null);
     }
+    const views = {Orders: orderView, Purchasing: purchasing, Receiving: receiving, Shipping: shipping,
+      Stock: stockView, Import: importView, Reports: reportView};
+    if (localAI) views['Local AI'] = () => inventoryAI ? localTopics(ctx, path, references('item')) : localAnalytics(ctx, path);
+    const tabs = Object.keys(views);
     async function choose(tab) {
       tabByBusiness.set(business.id, tab);
       fill(nav, tabs.map((name, index) => el('button', {class: 'tab' + (name === tab ? ' active' : ''), role: 'tab', 'aria-label': name, 'aria-selected': String(name === tab), onclick: () => choose(name)},
         el('span', {class: 'logistics-tab-number', 'aria-hidden': 'true', text: String(index + 1)}), name)));
       fill(body, el('p', {class: 'muted', text: 'Loading…'}));
       try {
-        const content = tab === 'Orders' ? await orderView() : tab === 'Purchasing' ? purchasing() : tab === 'Receiving' ? receiving() : tab === 'Shipping' ? shipping() : tab === 'Stock' ? stockView() : tab === 'Import' ? await importView() : await reportView();
+        const content = await views[tab]();
         if (isCurrent() && tabByBusiness.get(business.id) === tab) fill(body, content);
-      } catch (error) { if (isCurrent()) fill(body, el('div', {class: 'error', text: error.message})); }
+      } catch (error) { if (isCurrent() && tabByBusiness.get(business.id) === tab) fill(body, el('div', {class: 'error', text: error.message})); }
     }
-    await choose(tabByBusiness.get(business.id) || 'Orders');
+    const selected = tabByBusiness.get(business.id);
+    await choose(tabs.includes(selected) ? selected : 'Orders');
   }
 
   function reset() {

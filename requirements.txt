@@ -6,6 +6,7 @@ httpx
 google-genai
 python-dotenv
 bcrypt
+cryptography>=43
 a2wsgi
 psycopg[binary]>=3.2,<4
 boto3==1.44.3
