@@ -209,6 +209,7 @@ function recall(key) { try { return localStorage.getItem(key); } catch (e) { ret
 
 function sessionExpired() {
   if (!S.account) return;
+  closeLocalHelp();
   LogisticsUI.reset();
   BusinessModules.reset();
   S.account = null; S.biz = null; S.businesses = [];
@@ -315,6 +316,7 @@ function buildShell() {
 }
 
 function renderHeader() {
+  if (S.view !== 'crm') closeLocalHelp();
   const moduleView = S.view === 'logistics' || S.view.startsWith('module:');
   shell.right.hidden = moduleView;
   shell.main.classList.toggle('logistics-wide', moduleView);
@@ -340,6 +342,7 @@ function renderHeader() {
 
 async function logout() {
   try { await api('POST', '/auth/logout'); } catch (e) { /* cookie may already be gone */ }
+  closeLocalHelp();
   LogisticsUI.reset();
   BusinessModules.reset();
   S.account = null; S.biz = null; S.businesses = []; S.chats = {};
@@ -347,6 +350,7 @@ async function logout() {
 }
 
 function showCreateBusiness() {
+  closeLocalHelp();
   ++businessSelection;
   const name = el('input', { type: 'text', maxLength: 100, placeholder: 'e.g. Sunshine Fitness' });
   const template = el('select', null, TEMPLATES.map(([v, t]) => el('option', { value: v, text: t })));
@@ -374,6 +378,9 @@ function showCreateBusiness() {
 }
 
 async function selectBusiness(id) {
+  closeLocalHelp();
+  S.crmAI = false;
+  fill(shell.chatHead); fill(shell.chatStatus);
   const selection = ++businessSelection;
   S.view = 'crm'; S.loadingBusinessId = id; S.biz = null; S.nerds = [];
   renderHeader();
@@ -401,6 +408,7 @@ async function selectBusiness(id) {
 
 // Reload the spec after it changed (approve / revert) and redraw the CRM.
 async function refreshBusiness() {
+  closeLocalHelp();
   S.biz = await api('GET', '/businesses/' + S.biz.id);
   await loadNerds();
   S.recs = null; S.form = null;
@@ -454,8 +462,11 @@ async function loadNerds() {
   const id = S.biz.id;
   try {
     const result = await api('GET', '/businesses/' + id + '/nerds');
-    if (S.biz && S.biz.id === id) S.nerds = result.nerds || [];
-  } catch (error) { if (S.biz && S.biz.id === id) S.nerds = []; }
+    if (S.biz && S.biz.id === id) {
+      S.nerds = result.nerds || [];
+      S.crmAI = result.crm_ai === true;
+    }
+  } catch (error) { if (S.biz && S.biz.id === id) { S.nerds = []; S.crmAI = false; } }
 }
 
 async function renderNerd(id) {
@@ -689,7 +700,8 @@ async function doRevert(n) {
     const res = await api('POST', `/businesses/${S.biz.id}/revert`, { to_version: n });
     h.notice = `Reverted to version ${n}. This created version ${res.version}.`;
     h.selected = null; h.spec = null; h.confirming = false;
-    S.biz = await api('GET', '/businesses/' + S.biz.id);
+    closeLocalHelp();
+  S.biz = await api('GET', '/businesses/' + S.biz.id);
     await loadHistory();
   } catch (e) {
     h.error = e.message; h.confirming = false; renderHistory();
@@ -798,9 +810,65 @@ function chatState() {
   return S.chats[S.biz.id] || (S.chats[S.biz.id] = { messages: [], busy: false, error: null, errorStatus: null });
 }
 
+// A distinct composer and ephemeral transcript keep local questions out of schema chat.
+let localPanel = null;
+function closeLocalHelp() {
+  if (!localPanel) return;
+  localPanel.remove();
+  localPanel = null;
+  for (const child of shell.right.children) child.hidden = false;
+}
+
+function openLocalHelp() {
+  if (!S.crmAI || !S.biz || localPanel) return;
+  const business = S.biz;
+  let context = null;
+  const panel = localPanel = el('section', { id: 'crm-help', 'aria-label': 'Local CRM help' });
+  const history = el('div', { class: 'crm-transcript', role: 'log' });
+  const status = el('div', { role: 'status', class: 'muted' });
+  const input = el('textarea', { rows: 3, maxLength: 1000, 'aria-label': 'Local CRM question',
+    placeholder: 'Ask about setup, fields or counts…',
+    onkeydown: ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); ask(); } } });
+  const send = el('button', { class: 'primary', text: 'Ask locally', onclick: ask });
+  const labels = { report: 'Verified CRM read', guide: 'Guidance', clarify: 'Needs clarification', refused: 'Request declined' };
+  async function ask() {
+    const question = input.value.trim();
+    if (!question || send.disabled || panel !== localPanel || S.biz !== business) return;
+    input.disabled = send.disabled = true;
+    status.textContent = 'Checking locally…';
+    try {
+      const response = await api('POST', '/businesses/' + business.id + '/crm/local-ai', {question, context}, 45000);
+      if (panel !== localPanel || S.biz !== business) return;
+      const {kind, checked, answer} = response;
+      if (!Object.hasOwn(labels, kind) || checked !== (kind === 'report') || typeof answer !== 'string'
+          || !(response.context === null || typeof response.context === 'string')) throw new Error();
+      context = response.context;
+      history.append(renderMessage({role: 'user', content: question}),
+        el('strong', {text: labels[kind]}), renderMessage({role: 'assistant', content: answer}));
+      history.scrollTop = history.scrollHeight;
+      input.value = status.textContent = '';
+    } catch (error) {
+      status.textContent = error.status === 429 ? 'The local model is busy. Try again shortly.'
+        : 'Local help is unavailable. Check your session and local worker, then reset.';
+    } finally {
+      input.disabled = send.disabled = false;
+      if (panel === localPanel) input.focus();
+    }
+  }
+  for (const child of shell.right.children) child.hidden = true;
+  add(panel, [el('div', {class: 'row'}, el('h2', {text: 'Local help'}), el('span', {class: 'spacer'}),
+    el('button', {text: 'Reset', onclick: () => { closeLocalHelp(); openLocalHelp(); }}),
+    el('button', {text: 'Back to Assistant', onclick: closeLocalHelp})),
+    el('p', {class: 'muted', text: 'Read-only · ' + business.name + ' · Temporary conversation. Use Assistant to request changes.'}),
+    history, status, input, send]);
+  shell.right.append(panel);
+  input.focus();
+}
+
 function renderChat() {
   const chat = chatState();
   fill(shell.chatHead, el('h2', { text: 'Assistant' }), el('span', { class: 'spacer' }),
+    S.crmAI ? el('button', {text: 'Local help', onclick: openLocalHelp}) : null,
     chat.messages.length ? el('button', { class: 'link', text: 'New conversation', disabled: chat.busy,
       onclick: () => { chat.messages = []; chat.error = null; renderChat(); } }) : null);
   fill(shell.messages,
@@ -825,7 +893,7 @@ function renderMessage(m) {
 
 async function sendChat(retry) {
   const chat = chatState();
-  if (chat.busy) return;
+  if (chat.busy || localPanel) return;
   const bid = S.biz.id;
   if (!retry) {
     const text = shell.input.value.trim();

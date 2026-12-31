@@ -189,6 +189,13 @@ class BusinessRoutingMiddleware:
         path = scope_data.get("path", "")
         match = re.match(r"^/api/businesses/([1-9][0-9]{0,18})(?:/|$)", path)
         request = Request(scope_data)
+        inventory = path.rstrip("/").endswith("/logistics/inventory/local-ai")
+        crm = path.rstrip("/").endswith("/crm/local-ai")
+        if crm or inventory or path.rstrip("/").endswith("/logistics/local-ai"):
+            from umbrella.local_ai import crm_enabled, inventory_enabled, permitted
+            if not permitted(request) or (crm and not crm_enabled()) or (inventory and not inventory_enabled()):
+                return await JSONResponse({"detail": "Local analytics is disabled or unavailable."},
+                                          status_code=403)(scope_data, receive, send)
         bid = int(match.group(1)) if match else None
         if path.startswith("/api/businesses/") and (bid is None or bid > 9223372036854775807):
             return await JSONResponse({"detail": "Use a valid business identifier"}, status_code=400)(scope_data, receive, send)
