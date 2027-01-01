@@ -49,6 +49,8 @@ Start narrow. Add more metrics only with a definition, unit, event, population, 
 
 **Phase 7.4 is closed for now.** The [fresh live evaluation and failure review](local-ai-phase-7-4-closeout.md) scored 16/24 complete conversations and 26/36 turns. Inventory remains opt-in. [Phase 7.5](local-ai-phase-7-5.md) is closed for now and remains experimental.
 
+[Phase 7.6](local-ai-phase-7-6.md) is closed for now after Trial 7. Accounting remains experimental, read-only and off by default.
+
 The [inventory implementation and evaluation](local-ai-phase-7-4.md) includes the [screen and workbook audit](local-ai-phase-7-4-inventory-map.md) and the [São Paulo workload study](local-ai-phase-7-4-olist.md). Owner actions remain manual. The assistant can explain steps and present verified read-only calculations.
 
 Use the three local `local-ai-modules` Excel workbooks as a 79-question development inventory. Preserve IDs, recheck each expected answer against the integrated screen, route and engine on this branch, then have a domain reviewer approve corrected answers. Track working UI, workaround, engine only and unavailable separately from permission to read. Do not include these examples in model prompts or count them as independent tests. Add held-out families and independent calculators before enabling each domain. No HR workbook was present.
