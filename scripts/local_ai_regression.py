@@ -8,7 +8,19 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PY = [sys.executable, '-B']
 # Add each new module's isolated API runner without replacing prior entries.
-API_SUITES = {'logistics': (), 'inventory': ('--inventory',), 'crm': ('--crm',)}
+API_SUITES = {'logistics': (), 'inventory': ('--inventory',), 'crm': ('--crm',),
+              'accounting': ('--accounting',)}
+
+
+def live_commands():
+    # Every new registered API automatically gets a live run. Inventory has
+    # two pre-existing comparison fixtures instead of a single smoke test.
+    for name, flags in API_SUITES.items():
+        if name == 'inventory':
+            yield name, ('-m', 'scripts.inventory74.regression')
+            yield 'inventory-catalog', ('-m', 'scripts.inventory74.regression', '--catalog')
+        else:
+            yield name, ('scripts/test_local_ai.py', *flags, '--live')
 
 
 def run(*args, **kwargs):
@@ -19,10 +31,10 @@ def run(*args, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, help='Trusted frozen source for the 47-conversation replay')
-    parser.add_argument('--live', action='store_true', help='Also run the live Logistics, inventory and CRM panels')
+    parser.add_argument('--live', action='store_true', help='Also run all registered live panels')
     args = parser.parse_args()
     run('-m', 'unittest', 'local_ai.mlx.test_frozen', 'operations_nerd.tests.test_logistics_local_ai',
-        'scripts.inventory74.test_regression', 'scripts.crm75.test_regression')
+        'scripts.inventory74.test_regression', 'scripts.crm75.test_regression', 'scripts.accounting76.test_regression')
     for flags in API_SUITES.values():
         run('scripts/test_local_ai.py', *flags)
     if args.source:
@@ -33,10 +45,14 @@ def main():
                     stdout=stream)
             run('-m', 'scripts.pre7_parity.check_locked', '--replay', str(replay))
     if args.live:
-        run('scripts/test_local_ai.py', '--live')
-        run('-m', 'scripts.inventory74.regression')
-        run('-m', 'scripts.inventory74.regression', '--catalog')
-        run('scripts/test_local_ai.py', '--crm', '--live')
+        failures = []
+        for name, command in live_commands():
+            try:
+                run(*command)
+            except subprocess.CalledProcessError:
+                failures.append(name)
+        if failures:
+            raise SystemExit('Review failed live panels: ' + ', '.join(failures))
 
 
 if __name__ == '__main__':

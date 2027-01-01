@@ -52,6 +52,7 @@ def main():
     parser.add_argument('--playwright', type=Path, required=True, help='Directory containing Playwright index.mjs')
     parser.add_argument('--live', action='store_true')
     parser.add_argument('--inventory', action='store_true', help='Test the inventory topic and scope switch too')
+    parser.add_argument('--accounting', action='store_true', help='Exercise Accounting local help')
     parser.add_argument('--crm', action='store_true', help='Check the separate local CRM composer first')
     args = parser.parse_args()
     playwright = (args.playwright.resolve() / 'index.mjs').as_uri()
@@ -78,6 +79,12 @@ def main():
         test.setUp()
         stack.callback(test.tearDown)
         test.seed()
+        if args.accounting:
+            from scripts.accounting76 import fixture
+            os.environ['OPERATIONS_ACCOUNTING_AI'] = '1'
+            fixture.enable(test)
+            fixture.seed(test)
+            books = fixture.snapshot(test)
         if not args.live:
             class Example(Decisions):
                 async def select(self, raw):
@@ -102,16 +109,21 @@ def main():
             if args.crm:
                 from tests_integration.test_crm_ai import Worker
                 decisions[:0] = [Worker(), Worker()]
+            if args.accounting:
+                from tests_integration.test_accounting_ai import Worker as AccountingWorker
+                decisions.extend([AccountingWorker(), AccountingWorker()])
             stack.enter_context(patch('umbrella.local_ai.Inference', side_effect=decisions))
         before = test.fixture.core_snapshot(test.bid)
         commands = 'SELECT count(*) FROM logistics.command_requests'
         count = test.fixture.scalar(test.bid, commands)
         with web_server(test.app) as origin:
             config = dict(origin=origin, credentials=test.credentials, bid=test.bid, yesterday=test.yesterday,
-                          inventory=args.inventory, crm=args.crm,
+                          inventory=args.inventory, crm=args.crm, accounting=args.accounting,
                           start=(test.today-timedelta(days=7)).isoformat())
             result = subprocess.run(['node', driver, playwright], input=json.dumps(config), text=True,
                                     stdout=subprocess.PIPE, env=env, check=True, timeout=300 if args.inventory else 180)
+        if args.accounting:
+            test.assertEqual(books, fixture.snapshot(test))
         test.assertEqual(before, test.fixture.core_snapshot(test.bid))
         test.assertEqual(count, test.fixture.scalar(test.bid, commands))
         print(json.dumps(dict(inference='live' if args.live else 'fixture', unchanged=True,

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const { chromium } = await import(process.argv[2]);
-const { origin, credentials, bid, yesterday, start, inventory, crm } = JSON.parse(readFileSync(0, 'utf8'));
+const { origin, credentials, bid, yesterday, start, inventory, crm, accounting } = JSON.parse(readFileSync(0, 'utf8'));
 const path = '/api/businesses/' + bid + '/logistics';
 const local = path + '/local-ai';
 const question = 'Count deliveries yesterday.';
@@ -166,6 +166,36 @@ try {
   await tab('Local AI').click();
   assert.equal(await answer.textContent(), '');
   assert.equal(await input.inputValue(), '');
+  if (accounting) {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.getByRole('button', {name: 'Accounting', exact: true}).click();
+    await tab('Local AI').click();
+    const area = page.getByRole('region', {name: 'Accounting local help'});
+    const composer = area.getByLabel('Local Accounting question');
+    const endpoint = '/api/businesses/' + bid + '/accounting/local-ai';
+    let context = null;
+    for (const [text, balance] of [['Show receivables as of 2024-02-29', '180.25'], ['And on 2024-03-01?', '80.00']]) {
+      const pending = page.waitForResponse(r => new URL(r.url()).pathname === endpoint, {timeout: 45000});
+      await composer.fill(text);
+      await composer.press('Enter');
+      const res = await pending;
+      assert.deepEqual(res.request().postDataJSON(), {question: text, context});
+      const value = await res.json();
+      assert.equal(value.checked, true, value.answer);
+      assert.ok(value.answer.includes('Open invoices ' + balance));
+      await area.getByText(text, {exact: true}).waitFor();
+      context = value.context;
+      secrets.push(text, context);
+      expectedWrites.push(endpoint);
+    }
+    assert.ok(await area.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await area.getByRole('button', {name: 'Reset', exact: true}).click();
+    assert.equal(await area.getByRole('status').textContent(), '');
+    await composer.fill(draft);
+    await tab('Overview').click();
+    await tab('Local AI').click();
+    assert.equal(await composer.inputValue(), '');
+  }
   const saved = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
   assert.ok(!secrets.some(value => saved.includes(value)), 'Conversation persisted');
   assert.deepEqual(external, []);

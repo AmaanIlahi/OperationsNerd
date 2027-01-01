@@ -18,6 +18,8 @@ def main():
     modules = parser.add_mutually_exclusive_group()
     modules.add_argument('--inventory', action='store_true')
     modules.add_argument('--crm', action='store_true')
+    modules.add_argument('--accounting', action='store_true')
+    parser.add_argument('--accounting-output', type=Path, help='New Accounting transcript for a live trial')
     parser.add_argument('--crm-output', type=Path, help='New CRM transcript path for a live evaluation')
     parser.add_argument('--holdout', type=Path, help='New output file for the frozen inventory evaluation')
     parser.add_argument('--fixture-only', action='store_true', help='Validate the holdout database without asking questions')
@@ -28,10 +30,12 @@ def main():
             parser.error('Use --inventory with either --fixture-only or --live --holdout NEWFILE')
         if args.holdout:
             args.holdout = args.holdout.resolve()
+    if args.accounting_output and not (args.live and args.accounting):
+        parser.error('--accounting-output requires --accounting --live')
     if args.crm_output and not (args.live and args.crm):
         parser.error('--crm-output requires --crm --live')
-    if args.workbook and not (args.live and (args.inventory or args.crm)):
-        parser.error('--workbook requires --live with --inventory or --crm')
+    if args.workbook and not (args.live and (args.inventory or args.crm or args.accounting)):
+        parser.error('--workbook requires --live with --inventory, --crm or --accounting')
     root = Path(__file__).resolve().parents[1]
     sys.path[:0] = [str(root), str(root/'operations_nerd')]
     for key in list(os.environ):
@@ -46,6 +50,11 @@ def main():
         os.environ.update(OPERATIONS_TEST_DATABASE_URL=server.get_uri(), OPERATIONS_BACKUP_DIR=tmp)
         from tests_integration.test_local_ai import LocalAnalytics
         suite = LocalAnalytics
+        if args.accounting:
+            from tests_integration.test_accounting_ai import AccountingAI
+            suite = AccountingAI
+            suite.workbook = args.workbook.resolve() if args.workbook else None
+            suite.output = args.accounting_output.resolve() if args.accounting_output else None
         if args.crm:
             from tests_integration.test_crm_ai import CRMTests
             suite = CRMTests

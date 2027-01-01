@@ -159,6 +159,13 @@ def run(t, book, output):
     # fixed rubric. A new candidate must always use a new --crm-output file.
     reference = ROOT / 'baseline.jsonl'
     if not reference.exists():
+        # Trial five is an experimental comparison only. Preserve the separate
+        # all-rubrics gate until a baseline is explicitly reviewed.
+        from scripts.crm75.review import read
+        prior = read(ROOT / 'trial5.jsonl', '22f1fc3140b790c8d11169df59f7292d4d4980acc2d01c0ead6b8c0e3641a327',
+                     True, True, True)
+        compare(prior.values(), observations)
+        print('CRM non-workbook turns unchanged from trial 5', flush=True)
         t.assertEqual([r['id'] for r in observations if not r['passed']], [],
                       'CRM has unreviewed failures. Record a candidate and inspect each answer.')
         return

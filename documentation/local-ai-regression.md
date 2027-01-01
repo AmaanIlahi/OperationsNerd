@@ -37,3 +37,9 @@ The [experiment journal](local-ai-experiments.md) records measured changes and o
 The same registry now checks core CRM separately from Logistics and Inventory. CI also exercises the frozen case digests and the CRM comparator. The live path retains both previous module suites, followed by 118 CRM turns across two businesses. The [workbook and candidate command](local-ai-phase-7-5.md) is separate. A trial creates a new transcript and summary. Review individual answers before promoting either file.
 
 While CRM has no reviewed baseline the live check requires all CRM rubrics to pass. A reviewed baseline consists of `scripts/crm75/baseline.jsonl` and its matching `baseline.summary.json`. The comparison requires matching IDs, checked status, result kind, grades and answer text, with normalization of exact current and prior calendar windows only. Replacing a loss with a gain in a different conversation still fails. Keep the older module checks and run the full integration suite before adding a domain.
+
+## Accounting since Phase 7.6
+
+The same registry now runs [Accounting](local-ai-phase-7-6.md) as a fourth isolated module. New entries automatically receive a live invocation. Inventory keeps both specialized comparisons. A failed live panel no longer prevents later live panels from running. The overall command still fails when any panel fails.
+
+For unpromoted CRM, the live test first checks the exact 118 non-workbook turn signatures against the pinned trial 5 transcript. It then applies the existing all-pass requirement, which remains unmet even if the eleven prior failures are unchanged. An unchanged trial does not confer release approval. Accounting uses an analogous all-pass gate with separate candidate comparison. Never overwrite archived transcripts to clear a failure.
