@@ -80,3 +80,9 @@ For the wider host suite use `.venv/bin/python scripts/test_integration.py`. The
 ## Source identity
 
 The source is [LogisticsNerd at parcel-pre7-baseline](https://github.com/somadisingh/logisticsnerd/tree/a8f65405157dfe63fdddf706381e31f0ce0caa5c). Files under `server/`, `src/` and `docs/` preserve the original guide and its comparison dependencies. The typed planner and demo formatter live in the host Logistics module. The [application manifest](application.sha256) pins these files and the new Node bridge. The business route calls only the integrated entry point. It never launches the original web gateway, queries the classroom tables or uses benchmark replays. The [MLX notes](mlx/README.md) describe the separately pinned model runtime and learned weights.
+
+## Optional Accounting pilot
+
+Set `OPERATIONS_ACCOUNTING_AI=1` alongside `OPERATIONS_LOCAL_AI=1` in the local launch above. As owner, open an enabled **Accounting → Local AI** tab. Ask about a setup task, a payment workflow, or a single posted USD report. Try “What was our profit last month?” or “Show outstanding receivables as of 2024-02-29.” Check the scope in the answer. The model may misunderstand the request. Reset or leave the tab to clear local context.
+
+This feature cannot submit a proposal, email an invoice or move money. Keep it off in production. Remove the Accounting flag and restart to disable it. See [Phase 7.6](../documentation/local-ai-phase-7-6.md) for evaluation and known issues in the existing owner forms.

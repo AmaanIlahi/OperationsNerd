@@ -70,11 +70,19 @@ def list_nerds(business_id: int, request: Request):
     result = lifecycle.describe(account["id"], business_id)
     if local_ai.available(request):
         result["local_ai"] = True
+        if local_ai.accounting_enabled():
+            result["accounting_ai"] = True
         if local_ai.crm_enabled():
             result["crm_ai"] = True
         if local_ai.inventory_enabled():
             result["inventory_ai"] = True
     return result
+
+
+@router.post("/accounting/local-ai")
+async def accounting_help(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload, accounting=True)
 
 
 @router.post("/crm/local-ai")
