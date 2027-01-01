@@ -51,6 +51,8 @@ Start narrow. Add more metrics only with a definition, unit, event, population, 
 
 [Phase 7.6](local-ai-phase-7-6.md) is closed for now after Trial 7. Accounting remains experimental, read-only and off by default.
 
+[Phase 7.7](local-ai-phase-7-7.md) is in development. The HR pilot covers workflow guidance, examples and current leave policy settings. Personnel analytics remain withheld.
+
 The [inventory implementation and evaluation](local-ai-phase-7-4.md) includes the [screen and workbook audit](local-ai-phase-7-4-inventory-map.md) and the [São Paulo workload study](local-ai-phase-7-4-olist.md). Owner actions remain manual. The assistant can explain steps and present verified read-only calculations.
 
 Use the three local `local-ai-modules` Excel workbooks as a 79-question development inventory. Preserve IDs, recheck each expected answer against the integrated screen, route and engine on this branch, then have a domain reviewer approve corrected answers. Track working UI, workaround, engine only and unavailable separately from permission to read. Do not include these examples in model prompts or count them as independent tests. Add held-out families and independent calculators before enabling each domain. No HR workbook was present.

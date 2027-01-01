@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = [sys.executable, '-B']
 # Add each new module's isolated API runner without replacing prior entries.
 API_SUITES = {'logistics': (), 'inventory': ('--inventory',), 'crm': ('--crm',),
-              'accounting': ('--accounting',)}
+              'accounting': ('--accounting',), 'hr': ('--hr',)}
 
 
 def live_commands():
@@ -34,9 +34,16 @@ def main():
     parser.add_argument('--live', action='store_true', help='Also run all registered live panels')
     args = parser.parse_args()
     run('-m', 'unittest', 'local_ai.mlx.test_frozen', 'operations_nerd.tests.test_logistics_local_ai',
+        'operations_nerd.tests.test_hr_local_ai', 'scripts.hr77.test_regression',
         'scripts.inventory74.test_regression', 'scripts.crm75.test_regression', 'scripts.accounting76.test_regression')
-    for flags in API_SUITES.values():
-        run('scripts/test_local_ai.py', *flags)
+    failures = []
+    for name, flags in [*API_SUITES.items(), ('contracts', ('--contracts',))]:
+        try:
+            run('scripts/test_local_ai.py', *flags)
+        except subprocess.CalledProcessError:
+            failures.append(name)
+    if failures:
+        raise SystemExit('Review failed API suites: ' + ', '.join(failures))
     if args.source:
         with tempfile.TemporaryDirectory() as tmp:
             replay = Path(tmp) / 'replay.json'

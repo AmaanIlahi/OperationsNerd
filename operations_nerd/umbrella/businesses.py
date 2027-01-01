@@ -192,9 +192,10 @@ class BusinessRoutingMiddleware:
         inventory = path.rstrip("/").endswith("/logistics/inventory/local-ai")
         crm = path.rstrip("/").endswith("/crm/local-ai")
         accounting = path.rstrip("/").endswith("/accounting/local-ai")
-        if accounting or crm or inventory or path.rstrip("/").endswith("/logistics/local-ai"):
-            from umbrella.local_ai import accounting_enabled, crm_enabled, inventory_enabled, permitted
-            if (not permitted(request) or (accounting and not accounting_enabled())
+        hr = path.rstrip("/").endswith("/hr/local-ai")
+        if hr or accounting or crm or inventory or path.rstrip("/").endswith("/logistics/local-ai"):
+            from umbrella.local_ai import accounting_enabled, crm_enabled, hr_enabled, inventory_enabled, permitted
+            if (not permitted(request) or (hr and not hr_enabled()) or (accounting and not accounting_enabled())
                     or (crm and not crm_enabled()) or (inventory and not inventory_enabled())):
                 return await JSONResponse({"detail": "Local analytics is disabled or unavailable."},
                                           status_code=403)(scope_data, receive, send)

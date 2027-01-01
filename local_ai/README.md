@@ -86,3 +86,11 @@ The source is [LogisticsNerd at parcel-pre7-baseline](https://github.com/somadis
 Set `OPERATIONS_ACCOUNTING_AI=1` alongside `OPERATIONS_LOCAL_AI=1` in the local launch above. As owner, open an enabled **Accounting → Local AI** tab. Ask about a setup task, a payment workflow, or a single posted USD report. Try “What was our profit last month?” or “Show outstanding receivables as of 2024-02-29.” Check the scope in the answer. The model may misunderstand the request. Reset or leave the tab to clear local context.
 
 This feature cannot submit a proposal, email an invoice or move money. Keep it off in production. Remove the Accounting flag and restart to disable it. See [Phase 7.6](../documentation/local-ai-phase-7-6.md) for evaluation and known issues in the existing owner forms.
+
+## Optional HR pilot
+
+Set both `OPERATIONS_HR_AI=1` and `OPERATIONS_LOCAL_AI=1` in the development launcher above. Sign in as the owner of a business with HR enabled and open **HR → Local AI**. Remove the HR flag and restart to disable it.
+
+Ask how to rehire a former employee, why leave approval conflicts with a shift, or how to complete an onboarding task. For a current policy, give its exact lowercase code from Allowances in quotes. For a calculation use invented figures in days, ISO dates or 24-hour times. Check the displayed inputs. Examples use no staff records. The only business result is the current leave policy for a single code.
+
+Keep names, IDs, notes, health and pay information out of chat. Never resubmit an uncertain save based on a chat reply. Check the original record with the owner. Reset or leave the tab to clear the conversation. See [Phase 7.7](../documentation/local-ai-phase-7-7.md) for tests and limitations.

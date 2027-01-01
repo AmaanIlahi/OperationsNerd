@@ -16,20 +16,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true')
     modules = parser.add_mutually_exclusive_group()
+    modules.add_argument('--contracts', action='store_true', help='Offline host comparisons with archived decisions')
     modules.add_argument('--inventory', action='store_true')
     modules.add_argument('--crm', action='store_true')
     modules.add_argument('--accounting', action='store_true')
+    modules.add_argument('--hr', action='store_true')
+    parser.add_argument('--hr-output', type=Path, help='New HR transcript for a live trial')
     parser.add_argument('--accounting-output', type=Path, help='New Accounting transcript for a live trial')
     parser.add_argument('--crm-output', type=Path, help='New CRM transcript path for a live evaluation')
     parser.add_argument('--holdout', type=Path, help='New output file for the frozen inventory evaluation')
     parser.add_argument('--fixture-only', action='store_true', help='Validate the holdout database without asking questions')
     parser.add_argument('--workbook', type=Path, help='Also evaluate the pinned development questions')
     args = parser.parse_args()
+    if args.contracts and args.live:
+        parser.error('Offline contracts cannot run in live mode')
     if args.holdout or args.fixture_only:
         if not args.inventory or args.workbook or (args.live, bool(args.holdout)) != (not args.fixture_only, not args.fixture_only):
             parser.error('Use --inventory with either --fixture-only or --live --holdout NEWFILE')
         if args.holdout:
             args.holdout = args.holdout.resolve()
+    if args.hr_output and not (args.live and args.hr):
+        parser.error('--hr-output requires --hr --live')
     if args.accounting_output and not (args.live and args.accounting):
         parser.error('--accounting-output requires --accounting --live')
     if args.crm_output and not (args.live and args.crm):
@@ -50,6 +57,13 @@ def main():
         os.environ.update(OPERATIONS_TEST_DATABASE_URL=server.get_uri(), OPERATIONS_BACKUP_DIR=tmp)
         from tests_integration.test_local_ai import LocalAnalytics
         suite = LocalAnalytics
+        if args.contracts:
+            from tests_integration.test_local_ai_contracts import Contracts
+            suite = Contracts
+        if args.hr:
+            from tests_integration.test_hr_ai import HRAI
+            suite = HRAI
+            suite.output = args.hr_output.resolve() if args.hr_output else None
         if args.accounting:
             from tests_integration.test_accounting_ai import AccountingAI
             suite = AccountingAI

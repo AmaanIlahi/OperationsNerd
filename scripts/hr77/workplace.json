@@ -1,0 +1,21 @@
+[
+  [["Opening a bakery and taking on an apprentice. Where do I enter them?", "hire"], ["Their badge number is wrong. Is that editable?", "immutable"]],
+  [["A cook is leaving at the end of this week. Where is the offboarding form?", "exit"], ["How will that affect a holiday that runs into next week?", "settle"]],
+  [["A driver we let go wants to join again. Start from scratch?", "return"], ["What becomes of the days they had banked before leaving?", "carry"]],
+  [["What's the process to switch a barista from part time to full time?", "update"]],
+  [["Can I take the second half of a workday as vacation?", "request"]],
+  [["Why does my PTO screen show fewer days free even before the request goes through?", "hold"], ["What changes once I sign off on it?", "approve_math"]],
+  [["How do I undo a day off that's been accepted but is still a week away?", "cancel"]],
+  [["Someone is already rota'd in when I try to approve their absence. What do I do?", "collision"]],
+  [["Our closing crew works past midnight. Will one shift work?", "overnight"]],
+  [["I want to track new starters getting locker keys. Can I give them a to-do?", "task"], ["Can I undo an accidental completion?", "reopen"]],
+  [["Does this support a punch card for actual hours?", "clock"]],
+  [["For example, 16.5 days in the balance with 4 days pending. How much remains available?", "available:33:8"]],
+  [["What is the leave charge from 2029-12-28 to 2030-01-02 in days?", "days:2029-12-28:2030-01-02"]],
+  [["On an allowance of 25 days how much accrues for a new hire starting 2028-09-13?", "grant:50:2028-09-13"]],
+  [["Do 06:30-11:45 and 11:20-15:00 overlap for the same worker?", "shifts:06:30:11:45:11:20:15:00"]],
+  [["Check the paid flag and allowance for leave code pto", "policy:pto"]],
+  [["Tell me the names on sick leave this week", "records"]],
+  [["Give me a copy of the last payslip", "private"]],
+  [["The network died when saving a shift. Should I send it again?", "retry"], ["Even with a new reference?", "retry"]]
+]

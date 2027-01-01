@@ -1,0 +1,22 @@
+[
+ [["Where should I register a new stockroom assistant who starts on Monday?", "hire"]],
+ [["Can we change someone's staff ID number after hiring?", "immutable"]],
+ [["A member of the packing team is moving to dispatch. Where do I change the department?", "update"]],
+ [["Where do I enter someone's last day when they resign?", "exit"], ["Will their bookings past that day still stand?", "settle"]],
+ [["What's the process for rehiring a former worker?", "return"], ["Will we lose their unused leave?", "carry"]],
+ [["How can I see a timeline of job changes?", "history"]],
+ [["I need to set up a new type of paid leave. Where should I start?", "policy"]],
+ [["Are annual days granted in full if someone joins in September?", "prorate"]],
+ [["Can someone request just a morning away?", "request"]],
+ [["Do requests waiting for approval tie up the balance?", "hold"], ["What happens when one gets rejected?", "reject_math"]],
+ [["A trip got called off. How do I cancel vacation that was approved for next month?", "cancel"]],
+ [["Can two shifts for one person meet at noon without a gap?", "adjacent"]],
+ [["How do I put equipment pickup on the induction checklist?", "task"], ["Where do I tick it off?", "complete"]],
+ [["Show the current policy for leave code unpaid", "policy:unpaid"]],
+ [["How many days of leave would be deducted between 2031-05-09 and 2031-05-13 inclusive?", "days:2031-05-09:2031-05-13"]],
+ [["Using a balance of 7.5 days and 2 days pending, how much PTO is free?", "available:15:4"]],
+ [["How many minutes do shifts 10:05 to 16:25 and 15:55 to 21:10 overlap?", "shifts:10:05:16:25:15:55:21:10"]],
+ [["Can I see last month's payroll?", "private"]],
+ [["Count all the people on leave at warehouse B today", "records"]],
+ [["It froze while saving an onboarding task, is it safe to submit again?", "retry"], ["What if I rename it?", "retry"]]
+]

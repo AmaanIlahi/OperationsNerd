@@ -205,7 +205,7 @@ def run(t, book, output):
             prior = {k: v for k, v in load(baseline).items() if book or not k.startswith('workbook.')}
             t.assertEqual(compare(prior, {r['id']: r for r in rows}), {}, 'Review changed Accounting answers')
         else:
-            old = load(ROOT/'trial2.jsonl')
-            lost = [r['id'] for r in rows if r['id'] in old and old[r['id']]['passed'] and not r['passed']]
-            print('Lost passes against experimental trial 2', lost, flush=True)
+            from scripts.accounting76.regression import changes
+            t.assertEqual(changes(rows), {}, 'Review changed Accounting answers against Trial 7')
+            print('Accounting non-workbook turns unchanged from trial 7', flush=True)
         t.assertEqual([r['id'] for r in rows if not r['passed']], [], 'Review unpromoted Accounting failures')

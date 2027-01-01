@@ -64,6 +64,10 @@ def available(request):
             and local_database(runtime.current_database_url()))
 
 
+def hr_enabled():
+    return os.getenv('OPERATIONS_HR_AI') == '1'
+
+
 def accounting_enabled():
     return os.getenv('OPERATIONS_ACCOUNTING_AI') == '1'
 
@@ -267,12 +271,16 @@ async def run_turn(request, bid, payload):
         await proc.wait()
 
 
-async def answer(request: Request, business_id: int, payload: Question, *, inventory=False, crm=False, accounting=False):
+async def answer(request: Request, business_id: int, payload: Question, *, inventory=False, crm=False, accounting=False, hr=False):
     if not SLOT.acquire(blocking=False):
         raise HTTPException(429, 'The local model is busy. Try again shortly.')
     start = monotonic()
     try:
         async with asyncio.timeout(40):
+            if hr:
+                from umbrella import hr_ai
+                async with asyncio.timeout(35):
+                    return await hr_ai.run_turn(request, business_id, payload)
             if accounting:
                 from umbrella import accounting_ai
                 async with asyncio.timeout(35):

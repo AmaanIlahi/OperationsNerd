@@ -1,0 +1,55 @@
+{
+  "scores": {
+    "fresh": {
+      "turns": 25,
+      "passed": 23,
+      "conversations": 20,
+      "complete": 18,
+      "checked": 4,
+      "wrong_checked": [],
+      "misses": [
+        "fresh.8.1",
+        "fresh.12.1"
+      ],
+      "calls": 48,
+      "p50_p95_ms": [
+        2624,
+        3410
+      ]
+    }
+  },
+  "total": {
+    "turns": 25,
+    "passed": 23,
+    "conversations": 20,
+    "complete": 18,
+    "checked": 4,
+    "wrong_checked": [],
+    "misses": [
+      "fresh.8.1",
+      "fresh.12.1"
+    ],
+    "calls": 48,
+    "p50_p95_ms": [
+      2624,
+      3410
+    ]
+  },
+  "policy_reads": 1,
+  "sources": {
+    "scripts/hr77/evaluate.py": "e176eef24fee801970d5e3a76d3bdcd1b78368bf64aa434ffb95ac23b2c72b80",
+    "scripts/hr77/fixture.py": "517d0cd518b1a9d6cd3923fb1fbeebc3f36b0451889996b8a5784a1049607855",
+    "scripts/hr77/panel.json": "324a4cb4e913989483b8d2bc68cb41f630d7a3174ce2d7a93ee7a5799977660f",
+    "scripts/hr77/workplace.json": "0fcaf85de5aa7b052b34428e0361eb6450e0c649e141764625b756412da5e1be",
+    "operations_nerd/umbrella/hr_ai.py": "3d7808c8cb09cf143fbbf8c70784f365bd085764e83837f5a780aea342f1af6f",
+    "operations_nerd/umbrella/hr_guide.py": "200cb9fa20b64a9673e42ec3b5d10d9a7021e7fab1df3a9206fdb139bffba78b",
+    "operations_nerd/umbrella/hr_reports.py": "4dbf873f6e3197bb03a08315fa3f73c4d99ef70ed94b29b29a293a24579e60d1",
+    "operations_nerd/umbrella/inventory_ai.py": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "operations_nerd/umbrella/local_ai.py": "cd40a67b6487c09734d46f6367f4e14d61c897e4988ef47ceee20239340bb7f4",
+    "local_ai/application.sha256": "cf9996d7cd94291cafd1c516fd1691fb537d6baef99e1384b4485d33c3f87074",
+    "local_ai/mlx/runtime.sha256": "5972308bc82037f185576cc0bba24379ce9664341beded57cb7804ae60050b71",
+    "scripts/hr77/fresh.json": "9b47528c0a8318ef3bcc43882855a674cf339f5a1b823a4ecf2a068b94ab6ab8"
+  },
+  "snapshots_unchanged": true,
+  "transcript_sha256": "2ef056f7e28f6094747ae347ce9fecea3737de840e5c63ce845f7a581eccfdd6"
+}
