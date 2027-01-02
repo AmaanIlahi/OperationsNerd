@@ -39,6 +39,32 @@ class Plan:
         return dict(topic=self.topic, start=str(self.start), end=str(self.end), monthly=self.monthly)
 
 
+def authorize(conn, request, actor, bid, name, clean):
+    row = conn.execute("""SELECT b.current_version, v.spec_json, n.proposal_id, n.version,
+        n.bindings_json, current_date AS today, h.bindings_json AS hr
+        FROM core.businesses b JOIN core.spec_versions v ON v.business_id=b.id AND v.version=b.current_version
+        JOIN core.nerd_installations n ON n.nerd_id='accounting' AND n.status='enabled'
+        LEFT JOIN core.nerd_installations h ON h.nerd_id='hr'
+        JOIN accounting.settings s ON s.singleton AND s.currency='USD' AND s.business_key=%s
+        WHERE b.id=%s AND b.owner_key=%s AND current_database()=%s""",
+        (f'business:{bid}', bid, str(actor), name)).fetchone()
+    if not row or row['version'] != manifest.VERSION or clean != validate_bindings(
+            json.loads(row['spec_json']), json.loads(row['bindings_json']), nerd_id='accounting'):
+        raise HTTPException(409, 'Review Accounting setup.')
+    if row['hr'] and json.loads(row['hr'])['employee']['entity'] in {
+            clean[k]['entity'] for k in ('customer', 'supplier')}:
+        raise HTTPException(403, 'Personnel mappings are unavailable.')
+    files = {'001_accounting': migrate.SCHEMA, **{p.name: p for p in migrate.MIGRATIONS.glob('*.sql')}}
+    installed = {r['version']: r['checksum'] for r in conn.execute(
+        'SELECT version,checksum FROM accounting.schema_migrations')}
+    if installed != {key: hashlib.sha256(path.read_bytes()).hexdigest() for key, path in files.items()}:
+        raise HTTPException(409, 'Review Accounting schema.')
+    session = auth._token_hash(request.cookies[auth.SESSION_COOKIE])
+    raw = json.dumps(['accounting.v3', actor, bid, name, session, row], default=str, sort_keys=True)
+    identity = hmac.digest(local_ai.SESSION_KEY, raw.encode(), 'sha256').hex()
+    return identity, row['today']
+
+
 def snapshot(request, bid, expected=None, plan=None):
     if not local_ai.permitted(request) or not local_ai.accounting_enabled():
         raise HTTPException(403, 'Local Accounting unavailable.')
@@ -52,33 +78,12 @@ def snapshot(request, bid, expected=None, plan=None):
             conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
             conn.execute("SET LOCAL statement_timeout='2500ms'")
             conn.execute("SET LOCAL TIME ZONE 'UTC'")
-            row = conn.execute("""SELECT b.current_version, v.spec_json, n.proposal_id, n.version,
-                n.bindings_json, current_date AS today, h.bindings_json AS hr
-                FROM core.businesses b JOIN core.spec_versions v ON v.business_id=b.id AND v.version=b.current_version
-                JOIN core.nerd_installations n ON n.nerd_id='accounting' AND n.status='enabled'
-                LEFT JOIN core.nerd_installations h ON h.nerd_id='hr'
-                JOIN accounting.settings s ON s.singleton AND s.currency='USD' AND s.business_key=%s
-                WHERE b.id=%s AND b.owner_key=%s AND current_database()=%s""",
-                (f'business:{bid}', bid, str(actor), name)).fetchone()
-            if not row or row['version'] != manifest.VERSION or clean != validate_bindings(
-                    json.loads(row['spec_json']), json.loads(row['bindings_json']), nerd_id='accounting'):
-                raise HTTPException(409, 'Review Accounting setup.')
-            if row['hr'] and json.loads(row['hr'])['employee']['entity'] in {
-                    clean[k]['entity'] for k in ('customer', 'supplier')}:
-                raise HTTPException(403, 'Personnel mappings are unavailable.')
-            files = {'001_accounting': migrate.SCHEMA, **{p.name: p for p in migrate.MIGRATIONS.glob('*.sql')}}
-            installed = {r['version']: r['checksum'] for r in conn.execute(
-                'SELECT version,checksum FROM accounting.schema_migrations')}
-            if installed != {key: hashlib.sha256(path.read_bytes()).hexdigest() for key, path in files.items()}:
-                raise HTTPException(409, 'Review Accounting schema.')
-            session = auth._token_hash(request.cookies[auth.SESSION_COOKIE])
-            raw = json.dumps(['accounting.v3', actor, bid, name, session, row], default=str, sort_keys=True)
-            identity = hmac.digest(local_ai.SESSION_KEY, raw.encode(), 'sha256').hex()
+            identity, today = authorize(conn, request, actor, bid, name, clean)
             if expected and expected != identity:
                 raise HTTPException(409, 'Workspace changed. Reset local help.')
             if plan:
                 return calculate(conn, plan)
-            return identity, row['today']
+            return identity, today
     except AccountingError as error:
         raise HTTPException(error.status, 'Review Accounting access and settings.') from None
 
@@ -129,7 +134,7 @@ def date_residue(question):
     """Veto date-only edits containing substantive words, even on model agreement."""
     residue = WINDOW.sub(' ', question)
     residue = re.sub(r'\b(?:as|of|and|on|in|for|the|to|instead|actually|sorry|please|what|how|'
-                     r'about|no|go|back|rewind|through|from|between|until|use|make|it|switch|move|cutoff|date|period|can|we|you|do)\b', '', residue, flags=re.I)
+                     r'about|no|go|back|rewind|through|from|between|until|use|make|it|switch|move|shift|change|set|reporting|cutoff|date|period|can|we|you|do)\b', '', residue, flags=re.I)
     return re.sub(r'[\s.,?!–—]+', '', residue)
 
 
@@ -156,6 +161,8 @@ def resolve(topic, question, today, prior=None, inherit=False):
     if topic in ('ar', 'ap'):
         # Veto likely names even when the classifier misses an organization.
         # This rule can withhold a read, never select or authorize one.
+        if prior and not date_residue(question):
+            rest = re.sub(r'\breporting\s+(?=date|period|cutoff)', '', rest, flags=re.I)
         if AGING_NOUN.search(rest) or re.search(
                 r'\b(?:[A-Z][a-z]+\s+[A-Z][a-z]+|(?i:llc|ltd|inc|plc|corp))\b', rest):
             raise Unclear('Aging covers all parties. Please omit names and groups.')
@@ -231,7 +238,7 @@ def money(n):
     return f'{"-" if n < 0 else ""}{abs(n)//100:,}.{abs(n)%100:02d}'
 
 
-def aging(conn, topic, cutoff, control):
+def open_documents(conn, topic, cutoff, control):
     kind = 'invoice' if topic == 'ar' else 'bill'
     rows = conn.execute("""WITH open_items AS (
         SELECT d.party_entity_key, d.party_record_id, d.party_snapshot->>'name' AS name, d.due_date,
@@ -242,7 +249,7 @@ def aging(conn, topic, cutoff, control):
         LEFT JOIN accounting.payments p ON p.document_id=d.id AND p.payment_date<=%s
         WHERE d.kind=%s AND d.issue_date<=%s AND e.entry_date<=%s AND (v.id IS NULL OR v.entry_date>%s)
         GROUP BY d.id)
-        SELECT name, party_record_id, sum(due) AS outstanding,
+        SELECT name, party_entity_key, party_record_id, sum(due) AS outstanding,
           coalesce(sum(due) FILTER (WHERE due_date<%s),0) AS late,
           min(due_date) AS oldest
         FROM open_items WHERE due>0 GROUP BY party_entity_key,party_record_id,name
@@ -253,6 +260,12 @@ def aging(conn, topic, cutoff, control):
     total = sum(int(r['outstanding']) for r in rows)
     if total != control:
         raise Unclear('Open documents and the ledger control disagree. Reconcile them before relying on aging.')
+    return rows, total
+
+
+def aging(conn, topic, cutoff, control):
+    kind = 'invoice' if topic == 'ar' else 'bill'
+    rows, total = open_documents(conn, topic, cutoff, control)
     lines = [f'Open {kind}s {money(total)} · overdue {money(sum(r["late"] for r in rows))}']
     names = set()
     parties = set()

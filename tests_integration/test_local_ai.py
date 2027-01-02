@@ -213,6 +213,35 @@ class LocalAnalytics(flow.UmbrellaHTTPTests):
             json={'values': {self.fields['Customer']['Name']: 'New Name'}}))
         self.assertFalse(self.ask(context=token)['checked'])
 
+    def test_native_dispute_keeps_verifier_and_document_boundary(self):
+        self.enable()
+        original = self.model.select
+        event, requirements = 'deliveries', 'simple'
+
+        async def conflict(raw):
+            props = json.loads(raw)['format'].get('properties', {})
+            if 'event' in props:
+                return dict(event=event)
+            if 'requirements' in props:
+                return dict(requirements=requirements)
+            value = await original(raw)
+            if 'coverage' in value:
+                value['coverage'] = 'missing data'
+            return value
+
+        self.model.select = conflict
+        self.assertTrue(self.ask()['checked'])
+        with patch('umbrella.local_ai.execute', side_effect=AssertionError('Unexpected execution')) as execute:
+            for q in ('Count late shipments yesterday', 'How many bags in shipments yesterday',
+                      'Count shipments at Toy Warehouse yesterday'):
+                self.assertFalse(self.ask(q)['checked'])
+            for event, requirements in [('receipts', 'simple'), ('other', 'simple'), ('deliveries', 'extra')]:
+                self.assertFalse(self.ask()['checked'])
+            requirements = 'simple'
+            self.model.verdict = 'unsupported'
+            self.assertFalse(self.ask()['checked'])
+            execute.assert_not_called()
+
     def test_rejected_or_unverified_plan_never_executes(self):
         self.enable()
         with patch('umbrella.local_ai.execute', side_effect=AssertionError('Unexpected execution')) as calculate:

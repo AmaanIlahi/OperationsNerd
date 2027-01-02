@@ -64,6 +64,10 @@ def available(request):
             and local_database(runtime.current_database_url()))
 
 
+def combined_enabled():
+    return os.getenv('OPERATIONS_COMBINED_AI') == '1' and crm_enabled() and accounting_enabled()
+
+
 def hr_enabled():
     return os.getenv('OPERATIONS_HR_AI') == '1'
 
@@ -211,6 +215,7 @@ async def run_turn(request, bid, payload):
         reply = dict(identity=identity, key=hmac.digest(SESSION_KEY, identity.encode(), 'sha256').hex(),
                      question=payload.question, context=payload.context)
         preview = verified = native = result = failure = None
+        disputed = output = None
         async with Inference() as inference:
             for _ in range(40):
                 if await request.is_disconnected():
@@ -221,6 +226,14 @@ async def run_turn(request, bid, payload):
                 value = message['value']
                 if message['type'] == 'model':
                     decision = await inference.select(value)
+                    if 'output' in decision:
+                        output = decision['output']
+                    if (not payload.context and output == 'count' and
+                            decision == {'coverage': 'missing data', 'status': 'all', 'rank': 'none'}):
+                        from umbrella import native_review
+                        disputed = await native_review.review(inference, payload.question, scope.names)
+                        if disputed:
+                            decision = dict(decision, coverage='available')
                     reply = {'result': decision}
                     if preview is not None and 'verdict' in decision:
                         verified = decision == {'missing': 'none', 'verdict': 'correct'}
@@ -237,6 +250,9 @@ async def run_turn(request, bid, payload):
                         if call.selection is None:
                             reply = plan
                         elif call.validate_only:
+                            if disputed and (local_reports.counting_unit(plan) != disputed or plan.filters
+                                             or plan.group or plan.target or plan.order or plan.metric != 'count'):
+                                raise Clarify(local_reports.UNAVAILABLE)
                             preview = (call.model_copy(update={'validate_only': False}), plan)
                             verified = native = None
                             reply = {'resolved': describe(plan)}
@@ -271,12 +287,16 @@ async def run_turn(request, bid, payload):
         await proc.wait()
 
 
-async def answer(request: Request, business_id: int, payload: Question, *, inventory=False, crm=False, accounting=False, hr=False):
+async def answer(request: Request, business_id: int, payload: Question, *, inventory=False, crm=False, accounting=False, hr=False, combined=False):
     if not SLOT.acquire(blocking=False):
         raise HTTPException(429, 'The local model is busy. Try again shortly.')
     start = monotonic()
     try:
         async with asyncio.timeout(40):
+            if combined:
+                from umbrella import combined_ai
+                async with asyncio.timeout(35):
+                    return await combined_ai.run_turn(request, business_id, payload)
             if hr:
                 from umbrella import hr_ai
                 async with asyncio.timeout(35):

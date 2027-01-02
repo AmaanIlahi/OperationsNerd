@@ -53,3 +53,7 @@ The new [host comparisons](../tests_integration/test_local_ai_contracts.py) run 
 The [Accounting comparison](../scripts/accounting76/regression.py) checks the full non-workbook Trial 7 panel, replacing the prior Trial 2 loss printout. It normalizes current aging dates and ages only when the party row and cutoff match independent expectations. Fixed dates and amounts remain exact. HR, CRM and Accounting retain separate all-pass release requirements. An unchanged failing transcript still fails those requirements. Do not update reference hashes just to clear a failure.
 
 For a new module, add its CLI flag, registry entry, browser checks, deterministic tests and frozen live comparison before extending the chat surface. Include whole conversations, changed answers at unchanged grades, rejected lookups, paired fixtures and missing-turn tests. Run the default command in CI and the live checks on the local worker. Keep any changed answer visible for review.
+
+## Customer activity since Phase 7.8
+
+The [combined checks](local-ai-phase-7-8.md) join the default registry, with 25 more archived turns beyond the earlier 537. The new route also has independent tests for current permissions, session changes, concurrent payments, mapping ambiguity, rejected edits, missing evidence and counting units. Run `.venv/bin/python -B scripts/test_local_ai.py --combined --live` for the exact live comparison. Use `--combined-output NEWFILE` for a separate development run. The two full-app walkthroughs require Playwright and the Olist archive and are separate from CI.

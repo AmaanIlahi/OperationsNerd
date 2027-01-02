@@ -55,6 +55,21 @@ class AccountingAI(unittest.TestCase):
         if self._testMethodName != 'live_smoke':
             self.enterContext(patch('umbrella.local_ai.Inference', return_value=self.model))
 
+    def test_report_date_revision_preserves_side_and_rejects_writes(self):
+        t = self.t
+        fixture.seed(t)
+        before = fixture.snapshot(t)
+        for topic, value in [('ar', 'Open invoices 180.25'), ('ap', 'Open bills 40.50')]:
+            self.model.topic, self.model.purpose = topic, 'figures'
+            token = t.ask(topic+' 2024-03-01')['context']
+            self.model.purpose = 'change'
+            for q in ('Shift the reporting date to 2024-02-29', 'Set the cutoff to 2024-02-29'):
+                self.assertIn(value, t.ask(q, token)['answer'])
+            for q in ('Change the due date to 2024-02-29', 'Move the cutoff to 2024-02-29 for one supplier',
+                      'Set the reporting date to 2024-02-30'):
+                self.assertFalse(t.ask(q, token)['checked'])
+        self.assertEqual(before, fixture.snapshot(t))
+
     def test_ledger(self):
         t = self.t
         fixture.seed(t)

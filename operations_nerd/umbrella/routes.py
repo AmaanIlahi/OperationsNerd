@@ -70,6 +70,9 @@ def list_nerds(business_id: int, request: Request):
     result = lifecycle.describe(account["id"], business_id)
     if local_ai.available(request):
         result["local_ai"] = True
+        enabled = {n['id'] for n in result['nerds'] if n['status'] == 'enabled'}
+        if local_ai.combined_enabled() and {'logistics', 'accounting'} <= enabled:
+            result["combined_ai"] = True
         if local_ai.hr_enabled():
             result["hr_ai"] = True
         if local_ai.accounting_enabled():
@@ -79,6 +82,12 @@ def list_nerds(business_id: int, request: Request):
         if local_ai.inventory_enabled():
             result["inventory_ai"] = True
     return result
+
+
+@router.post("/logistics/combined/local-ai")
+async def combined_help(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload, combined=True)
 
 
 @router.post("/hr/local-ai")

@@ -34,8 +34,8 @@ async function api(method, path, body) {
   if (path.endsWith('/local-ai')) return reply();
   return {};
 }
-async function open(id, enabled, local_ai, inventory_ai) {
-  manifest = {nerds: [{id: 'logistics', status: enabled ? 'enabled' : 'disabled'}], local_ai, inventory_ai};
+async function open(id, enabled, local_ai, inventory_ai, combined_ai) {
+  manifest = {nerds: [{id: 'logistics', status: enabled ? 'enabled' : 'disabled'}], local_ai, inventory_ai, combined_ai};
   const business = {id, name: 'Sample', spec: {entities: [], links: []}};
   await LogisticsUI.render({el, fill, api, container, business, isCurrent: () => true});
   calls.length = 0; // Existing Logistics workspace load performs one sync.
@@ -161,6 +161,29 @@ function ask(question) {
   button('How do I record opening stock?').onclick();
   assert.equal(input().value, 'How do I record opening stock?');
   assert.deepEqual(calls, []);
+  assert.equal(button('Customer activity'), undefined);
+  for (const withInventory of [false, true]) {
+    await open(5, true, true, withInventory, true);
+    await tab().onclick();
+    const combined = button('Customer activity');
+    combined.onclick();
+    reply = () => ({kind:'report', checked:true, answer:'Current result', context:'activity-token'});
+    await ask('Comparison');
+    assert.equal(result().kids[1].text, 'Verified customer report');
+    assert.deepEqual(calls[0], ['POST', '/businesses/5/logistics/combined/local-ai',
+      {question:'Comparison', context:null}]);
+    reply = () => new Promise(done => { resolve = done; });
+    const pending = ask('Yesterday');
+    assert.equal(calls.at(-1)[2].context, 'activity-token');
+    button(withInventory ? 'Inventory' : 'Delivery counts').onclick();
+    combined.onclick();
+    resolve({kind:'report', checked:true, answer:'Old result', context:'stale'});
+    await pending;
+    assert.deepEqual(result().kids, []);
+    reply = () => ({kind:'clarify', checked:false, answer:'Rephrase', context:null});
+    await ask('Again');
+    assert.equal(calls.at(-1)[2].context, null);
+  }
   console.log('ok');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """

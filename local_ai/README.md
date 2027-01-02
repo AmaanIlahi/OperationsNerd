@@ -94,3 +94,11 @@ Set both `OPERATIONS_HR_AI=1` and `OPERATIONS_LOCAL_AI=1` in the development lau
 Ask how to rehire a former employee, why leave approval conflicts with a shift, or how to complete an onboarding task. For a current policy, give its exact lowercase code from Allowances in quotes. For a calculation use invented figures in days, ISO dates or 24-hour times. Check the displayed inputs. Examples use no staff records. The only business result is the current leave policy for a single code.
 
 Keep names, IDs, notes, health and pay information out of chat. Never resubmit an uncertain save based on a chat reply. Check the original record with the owner. Reset or leave the tab to clear the conversation. See [Phase 7.7](../documentation/local-ai-phase-7-7.md) for tests and limitations.
+
+## Optional customer activity pilot
+
+Set `OPERATIONS_COMBINED_AI=1`, `OPERATIONS_LOCAL_AI=1`, `OPERATIONS_CRM_AI=1` and `OPERATIONS_ACCOUNTING_AI=1` for a local development launch. Enable Logistics and Accounting in one business. Both must use the same approved CRM customer type and name field. Open **Logistics → Local AI → Customer activity**. Inventory and HR have separate opt-ins.
+
+Ask “By customer, show deliveries yesterday and outstanding receivables.” The result shows delivered shipment counts and open posted USD invoice amounts, including customers with either activity. A balance may relate to an entirely different sale. Use the dates and scope shown in the reply. A date correction can recalculate both measures. A specific invoice cannot be linked to a shipment here. Switch topics or reset to clear the conversation. Remove the combined flag and restart to disable it.
+
+See the [Phase 7.8 walkthrough and measurement notes](../documentation/local-ai-phase-7-8.md) for the real-app test, supported limits and misses.

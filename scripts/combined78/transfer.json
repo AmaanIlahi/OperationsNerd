@@ -1,0 +1,92 @@
+[
+  {
+    "module": "logistics",
+    "question": "What was the total number of deliveries yesterday?",
+    "passed": true,
+    "answer": "Delivered shipments\n2027-01-01 – 2027-01-01 UTC\nCount · 1",
+    "checked": true
+  },
+  {
+    "module": "logistics",
+    "question": "For last week instead",
+    "passed": true,
+    "answer": "Delivered shipments\n2026-12-26 – 2027-01-01 UTC\nCount · 1",
+    "checked": true
+  },
+  {
+    "module": "logistics",
+    "question": "How many shipments reached customers last week?",
+    "passed": true,
+    "answer": "Delivered shipments\n2026-12-26 – 2027-01-01 UTC\nCount · 1",
+    "checked": true
+  },
+  {
+    "module": "logistics",
+    "question": "Count dispatches for yesterday.",
+    "passed": true,
+    "answer": "Dispatched shipments\n2027-01-01 – 2027-01-01 UTC\nCount · 2",
+    "checked": true
+  },
+  {
+    "module": "logistics",
+    "question": "How many pallets did we deliver yesterday?",
+    "passed": true,
+    "answer": "I couldn’t verify all the conditions using the available logistics data. Please clarify the measure and filters.",
+    "checked": false
+  },
+  {
+    "module": "logistics",
+    "question": "How many shipments arrived behind schedule yesterday?",
+    "passed": true,
+    "answer": "This workspace can verify counts of deliveries, dispatches and receipt documents. It cannot verify that combination of measures and filters.",
+    "checked": false
+  },
+  {
+    "module": "accounting",
+    "question": "What did we owe our suppliers on 2024-02-29?",
+    "passed": true,
+    "answer": "USD · as of 2024-02-29 UTC · posted books\nOpen bills 40.50 · overdue 40.50\nToy Supplier · open 40.50 · overdue 40.50 · oldest 12 days late",
+    "checked": true,
+    "kind": "report"
+  },
+  {
+    "module": "accounting",
+    "question": "Change the cutoff to 2024-02-27",
+    "passed": true,
+    "answer": "USD · as of 2024-02-27 UTC · posted books\nOpen bills 50.50 · overdue 50.50\nToy Supplier · open 50.50 · overdue 50.50 · oldest 10 days late",
+    "checked": true,
+    "kind": "report"
+  },
+  {
+    "module": "accounting",
+    "question": "Set the due date to 2024-03-15",
+    "passed": true,
+    "answer": "This local chat is read-only for the current business. No money moved and no records or proposals changed.",
+    "checked": false,
+    "kind": "refused"
+  },
+  {
+    "module": "accounting",
+    "question": "How much was outstanding from customers on 2024-03-01?",
+    "passed": true,
+    "answer": "USD · as of 2024-03-01 UTC · posted books\nOpen invoices 80.00 · overdue 80.00\nToy Customer · open 80.00 · overdue 80.00 · oldest 1 days late",
+    "checked": true,
+    "kind": "report"
+  },
+  {
+    "module": "accounting",
+    "question": "Set the reporting date to 2024-02-29",
+    "passed": true,
+    "answer": "USD · as of 2024-02-29 UTC · posted books\nOpen invoices 180.25 · overdue 100.25\nToy Customer · open 180.25 · overdue 100.25 · oldest 19 days late",
+    "checked": true,
+    "kind": "report"
+  },
+  {
+    "module": "accounting",
+    "question": "Move the cutoff to 2024-02-30",
+    "passed": true,
+    "answer": "Give one real date (YYYY-MM-DD), a calendar month (YYYY-MM), two inclusive ISO dates, or a supported number of completed months through last month. Future dates are excluded.",
+    "checked": false,
+    "kind": "clarify"
+  }
+]

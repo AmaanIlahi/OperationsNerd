@@ -57,7 +57,7 @@ const LogisticsUI = (() => {
       } else if (nerd.status === 'enabled') {
         await api('POST', path + '/logistics/commands/sync_records', {idempotency_key: requestKey()});
         if (!isCurrent()) return;
-        await workspace(ctx, body, nerd, result.local_ai === true, result.inventory_ai === true);
+        await workspace({...ctx, combinedAI: result.combined_ai === true}, body, nerd, result.local_ai === true, result.inventory_ai === true);
       } else {
         mapping(ctx, body, nerd);
       }
@@ -173,7 +173,7 @@ const LogisticsUI = (() => {
       form, proposalBox);
   }
 
-  function localTopics(ctx, path, items) {
+  function localTopics(ctx, path, items, inventoryAI) {
     const {el, fill} = ctx;
     const body = el('div');
     let active = null, generation = 0;
@@ -185,7 +185,10 @@ const LogisticsUI = (() => {
       ...(sku ? ['How much of ' + sku + ' is available?', 'Show the stock movement ledger for ' + sku] : []),
       'How do I record opening stock?', 'Can I put a lot on hold?'
     ];
-    const buttons = ['Delivery counts', 'Inventory'].map((text, index) => el('button', {
+    const topics = ['Delivery counts'];
+    if (inventoryAI) topics.push('Inventory');
+    if (ctx.combinedAI) topics.push('Customer activity');
+    const buttons = topics.map((text, index) => el('button', {
       type: 'button', text, onclick: () => choose(index),
     }));
     function choose(index) {
@@ -196,7 +199,7 @@ const LogisticsUI = (() => {
       // Remount to discard the draft, answer and opaque token. A late response
       // must stay discarded even after switching back to the same topic.
       fill(body, localAnalytics({...ctx, isCurrent: () => turn === generation && ctx.isCurrent()},
-        path, index === 1 ? examples : null));
+        path, topics[index] === 'Inventory' ? examples : null, topics[index] === 'Customer activity'));
     }
     choose(0);
     return el('div', null, el('div', {class: 'logistics-topics', role: 'group', 'aria-label': 'Local AI topic'}, buttons), body);
@@ -204,13 +207,13 @@ const LogisticsUI = (() => {
 
   // Only this mounted panel holds a follow-up token. Never use the CRM chat
   // history or refresh the workspace (which would trigger a record sync).
-  function localAnalytics({el, fill, api, isCurrent}, path, inventoryExamples = null) {
+  function localAnalytics({el, fill, api, isCurrent}, path, inventoryExamples = null, combined = false) {
     const inventory = inventoryExamples !== null;
-    const labels = {report: 'Verified inventory report', guide: 'Inventory guide',
+    const labels = {report: combined ? 'Verified customer report' : 'Verified inventory report', guide: 'Inventory guide',
       clarify: 'More detail needed', refused: 'Request unavailable'};
     let context = null, sequence = 0;
     const input = el('textarea', {rows: 3, required: true, maxLength: 1000, autocomplete: 'off',
-      autocorrect: 'off', placeholder: inventory ? 'Ask for help or include an item name or SKU…' :
+      autocorrect: 'off', placeholder: combined ? 'Ask about deliveries and open invoices by customer…' : inventory ? 'Ask for help or include an item name or SKU…' :
         'Ask for a count and include a date or period…', onkeydown: event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
           event.preventDefault();
@@ -220,7 +223,8 @@ const LogisticsUI = (() => {
     input.spellcheck = false;
     const answer = el('div', {class: 'logistics-answer', role: 'status', 'aria-atomic': 'true'});
     const ask = el('button', {type: 'submit', class: 'primary', text: 'Ask locally'});
-    const questions = inventoryExamples || ['Count deliveries yesterday.', 'How many shipments were dispatched last week?',
+    const questions = combined ? ['By customer, show deliveries yesterday and outstanding receivables.',
+      'Compare delivered shipment counts and open invoice balances by customer last week.'] : inventoryExamples || ['Count deliveries yesterday.', 'How many shipments were dispatched last week?',
       'How many receipts were recorded last month?'];
     const examples = questions.map(text => el('button', {type: 'button', text, onclick: () => {
       input.value = text;
@@ -246,17 +250,17 @@ const LogisticsUI = (() => {
       setBusy(true);
       fill(answer, el('span', {class: 'spinner', 'aria-hidden': 'true'}), inventory ? 'Checking locally…' : 'Checking local records…');
       try {
-        const route = inventory ? '/inventory/local-ai' : '/local-ai';
+        const route = combined ? '/combined/local-ai' : inventory ? '/inventory/local-ai' : '/local-ai';
         const reply = await api('POST', path + route, {question, context}, 60000);
         if (!current()) return;
         if (typeof reply?.answer !== 'string' || !reply.answer.trim() || typeof reply.checked !== 'boolean' ||
             (reply.context != null && typeof reply.context !== 'string')) throw new Error('Invalid local response');
-        if (inventory && (typeof reply.kind !== 'string' || !Object.hasOwn(labels, reply.kind) ||
+        if ((combined || inventory) && (typeof reply.kind !== 'string' || !Object.hasOwn(labels, reply.kind) ||
             reply.checked !== (reply.kind === 'report'))) throw new Error('Invalid inventory response');
         context = reply.context || null;
         input.value = '';
         fill(answer, el('p', {class: 'muted', text: question}),
-          el('strong', {text: inventory ? labels[reply.kind] : reply.checked ? 'Verified count' : 'No verified count'}),
+          el('strong', {text: combined || inventory ? labels[reply.kind] : reply.checked ? 'Verified count' : 'No verified count'}),
           el('p', {text: reply.answer}), context ? el('span', {class: 'muted', text: 'Ask a follow-up or reset to start over.'}) : null);
       } catch {
         if (!current()) return;
@@ -271,9 +275,10 @@ const LogisticsUI = (() => {
     }
     return el('section', {class: 'logistics-card logistics-local-ai', 'aria-label': 'Local AI'},
       el('form', {onsubmit: submit, autocomplete: 'off'},
-        el('div', {class: 'row'}, el('h3', {text: inventory ? 'Ask about inventory' : 'Ask about logistics'}),
+        el('div', {class: 'row'}, el('h3', {text: combined ? 'Customer activity' : inventory ? 'Ask about inventory' : 'Ask about logistics'}),
           el('span', {class: 'badge ok', text: inventory ? 'Read-only' : 'Read-only · Pre7'})),
-        el('p', {text: inventory
+        el('p', {text: combined ? 'See delivered shipments alongside open USD invoices for each customer. Use yesterday, last week, last month or a completed YYYY-MM-DD date within 182 days.'
+          : inventory
           ? 'Get instructions or check current inventory by exact item name or SKU. You make any changes yourself in Logistics. Only balances and the stock ledger can be filtered by location.'
           : 'Count delivered shipments, dispatches and goods receipts over the last 182 days through yesterday (UTC).'}),
         el('label', {class: 'logistics-field'}, 'Your question', input),
@@ -282,7 +287,8 @@ const LogisticsUI = (() => {
           : 'Questions stay local. Leaving this tab clears the conversation.'})),
         answer),
       el('aside', null, el('h4', {text: 'Try a question'}), examples,
-        el('p', {class: 'muted', text: inventory
+        el('p', {class: 'muted', text: combined ? 'The two totals share a CRM customer. A delivery cannot establish payment for a specific invoice.'
+          : inventory
           ? 'You can also check lots, outstanding purchases, uncovered demand, overdue orders and supplier timing.'
           : 'Freight charges, weight and transit times are unavailable.'})));
   }
@@ -610,7 +616,7 @@ const LogisticsUI = (() => {
     }
     const views = {Orders: orderView, Purchasing: purchasing, Receiving: receiving, Shipping: shipping,
       Stock: stockView, Import: importView, Reports: reportView};
-    if (localAI) views['Local AI'] = () => inventoryAI ? localTopics(ctx, path, references('item')) : localAnalytics(ctx, path);
+    if (localAI) views['Local AI'] = () => (inventoryAI || ctx.combinedAI) ? localTopics(ctx, path, references('item'), inventoryAI) : localAnalytics(ctx, path);
     const tabs = Object.keys(views);
     async function choose(tab) {
       tabByBusiness.set(business.id, tab);

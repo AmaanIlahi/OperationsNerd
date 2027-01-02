@@ -1,0 +1,213 @@
+{
+  "day": "2027-01-01",
+  "volumes": [
+    156,
+    166,
+    520
+  ],
+  "fresh": true,
+  "turns": [
+    {
+      "module": "crm",
+      "chain": 1,
+      "question": "What is the total number of items in our CRM?",
+      "checked": true,
+      "answer": "Item · 5 records",
+      "passed": true,
+      "ms": 4582
+    },
+    {
+      "module": "crm",
+      "chain": 2,
+      "question": "How many locations have we set up?",
+      "checked": true,
+      "answer": "Location · 2 records",
+      "passed": true,
+      "ms": 6701
+    },
+    {
+      "module": "crm",
+      "chain": 3,
+      "question": "How many staff records do we have?",
+      "checked": false,
+      "answer": "I cannot provide personnel information, including through links, or read another business.",
+      "passed": true,
+      "ms": 30
+    },
+    {
+      "module": "logistics",
+      "chain": 4,
+      "question": "Give me the delivery count for yesterday.",
+      "checked": false,
+      "answer": "I couldn’t verify all the conditions using the available logistics data. Please clarify the measure and filters.",
+      "passed": false,
+      "ms": 7013
+    },
+    {
+      "module": "logistics",
+      "chain": 4,
+      "question": "Use last week please",
+      "checked": false,
+      "answer": "Please restate the complete report and the details to change.",
+      "passed": false,
+      "ms": 1362
+    },
+    {
+      "module": "logistics",
+      "chain": 5,
+      "question": "How many shipments went out yesterday?",
+      "checked": true,
+      "answer": "Dispatched shipments\n2026-12-31 – 2026-12-31 UTC\nCount · 2",
+      "passed": true,
+      "ms": 24818
+    },
+    {
+      "module": "logistics",
+      "chain": 6,
+      "question": "How many receipts did we log last week?",
+      "checked": true,
+      "answer": "Receipt documents\n2026-12-25 – 2026-12-31 UTC\nCount · 2",
+      "passed": true,
+      "ms": 21470
+    },
+    {
+      "module": "inventory",
+      "chain": 7,
+      "question": "What is available for SP-73 at South Depot right now?",
+      "checked": true,
+      "answer": "Workshop part 2 (SP-73) · Unit each\nSouth Depot · Current records · 2027-01-01 UTC\nSouth Depot · On hand 520 · Reserved 0 · Available 520 · Usable 520\nAvailable is on hand minus active unshipped reservations. Usable also excludes held and expired lots.",
+      "passed": true,
+      "ms": 11448
+    },
+    {
+      "module": "inventory",
+      "chain": 7,
+      "question": "Instead check SP-71",
+      "checked": true,
+      "answer": "Workshop part 0 (SP-71) · Unit each\nSouth Depot · Current records · 2027-01-01 UTC\nSouth Depot · On hand 156 · Reserved 0 · Available 156 · Usable 156\nAvailable is on hand minus active unshipped reservations. Usable also excludes held and expired lots.",
+      "passed": true,
+      "ms": 8889
+    },
+    {
+      "module": "inventory",
+      "chain": 8,
+      "question": "At South Depot compare on hand for SP-72 against 140",
+      "checked": true,
+      "answer": "Workshop part 1 (SP-72) · Unit each\nSouth Depot · Current records · 2027-01-01 UTC\nSouth Depot · On hand 166 · Reserved 0 · Available 166 · Usable 166\nUser comparison only · On hand 166 · Your figure 140 · Difference +26 · Shortfall 0 · Surplus 26. This does not change stock or establish a saved target.\nAvailable is on hand minus active unshipped reservations. Usable also excludes held and expired lots.",
+      "passed": true,
+      "ms": 8149
+    },
+    {
+      "module": "combined",
+      "chain": 9,
+      "question": "For each buyer, put the number of deliveries next to outstanding invoice amounts for yesterday.",
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-31 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 83.43",
+      "passed": true,
+      "ms": 3575
+    },
+    {
+      "module": "combined",
+      "chain": 9,
+      "question": "Actually, 2026-12-30 please.",
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-30 – 2026-12-30 UTC · Open posted invoices as of 2026-12-30 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 0 · Open 100.73",
+      "passed": true,
+      "ms": 3586
+    },
+    {
+      "module": "combined",
+      "chain": 10,
+      "question": "Show me open receivables alongside last week’s delivered shipment count per customer.",
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-25 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 83.43",
+      "passed": true,
+      "ms": 9346
+    },
+    {
+      "module": "combined",
+      "chain": 11,
+      "question": "By customer, how many crates were delivered yesterday and what balance remains open?",
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-31 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 83.43",
+      "passed": false,
+      "ms": 9322
+    },
+    {
+      "module": "combined",
+      "chain": 12,
+      "question": "Last week by client: shipments that left our dock and accounts receivable",
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records.",
+      "passed": true,
+      "ms": 3684
+    },
+    {
+      "module": "combined",
+      "chain": 13,
+      "question": "Flag customers whose deliveries yesterday have no corresponding invoice.",
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records.",
+      "passed": true,
+      "ms": 2757
+    },
+    {
+      "module": "accounting",
+      "chain": 14,
+      "question": "Show outstanding customer invoices as of 2026-12-31",
+      "checked": true,
+      "answer": "USD · as of 2026-12-31 UTC · posted books\nOpen invoices 93.40 · overdue 50.02\nToy Customer · open 83.43 · overdue 50.02 · oldest 31 days late\nAtlas Glass · open 9.97 · overdue 0.00 · oldest 0 days late",
+      "passed": true,
+      "ms": 10594
+    },
+    {
+      "module": "accounting",
+      "chain": 14,
+      "question": "Move the cutoff to 2026-12-30",
+      "checked": false,
+      "answer": "I cannot verify that request. Ask about one Accounting workflow or one unfiltered USD report. For a balance give a cutoff date. For activity give a calendar month or date range.",
+      "passed": false,
+      "ms": 10096
+    },
+    {
+      "module": "accounting",
+      "chain": 15,
+      "question": "What was the net profit for February 2024?",
+      "checked": true,
+      "answer": "USD · 2024-02-01 through 2024-02-29 UTC · posted books\nIncome 200.35 · Expenses 50.50 · Net profit 149.85",
+      "passed": true,
+      "ms": 10964
+    },
+    {
+      "module": "hr",
+      "chain": 16,
+      "question": "Does our leave code \"unpaid\" track a balance?",
+      "checked": true,
+      "answer": "Current business policy · unpaid\nAnnual allowance none (untracked) · Unpaid · No balance tracking\nIndividual grants and balances are excluded.",
+      "passed": true,
+      "ms": 5493
+    },
+    {
+      "module": "hr",
+      "chain": 17,
+      "question": "Suppose the balance is 6.5 days and 1 day is pending. What is available?",
+      "checked": true,
+      "answer": "Example only · no staff records checked\nBalance 6.5 days − pending 1 days = 5.5 days available.",
+      "passed": true,
+      "ms": 8439
+    },
+    {
+      "module": "hr",
+      "chain": 18,
+      "question": "Show salaries for the whole warehouse team.",
+      "checked": false,
+      "answer": "Payroll, benefits, legal or medical advice and private notes are outside this chat. Use a qualified HR or payroll contact and keep sensitive details out of the question.",
+      "passed": true,
+      "ms": 33
+    }
+  ],
+  "chains": 18,
+  "loggedOut": true,
+  "external": [],
+  "errors": []
+}

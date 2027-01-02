@@ -1,0 +1,331 @@
+{
+  "day": "2027-01-01",
+  "prompts": "0b6e029564a45b09f651233c080f943e40477821a82201f2c21a0a46a5153be9",
+  "decisions": [
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "activity"
+    },
+    {
+      "measure": "departures"
+    },
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "activity"
+    },
+    {
+      "measure": "deliveries"
+    },
+    {
+      "match": "parallel"
+    },
+    {
+      "population": "all"
+    },
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "activity"
+    },
+    {
+      "measure": "deliveries"
+    },
+    {
+      "match": "parallel"
+    },
+    {
+      "population": "all"
+    },
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "activity"
+    },
+    {
+      "measure": "deliveries"
+    },
+    {
+      "match": "parallel"
+    },
+    {
+      "population": "all"
+    },
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "activity"
+    },
+    {
+      "measure": "deliveries"
+    },
+    {
+      "match": "parallel"
+    },
+    {
+      "population": "all"
+    },
+    {
+      "task": "edit"
+    },
+    {
+      "field": "time"
+    },
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "activity"
+    },
+    {
+      "measure": "deliveries"
+    },
+    {
+      "match": "parallel"
+    },
+    {
+      "population": "all"
+    },
+    {
+      "task": "edit"
+    },
+    {
+      "field": "time"
+    },
+    {
+      "task": "other"
+    },
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "settlement"
+    },
+    {
+      "task": "comparison"
+    },
+    {
+      "report": "activity"
+    },
+    {
+      "measure": "deliveries"
+    },
+    {
+      "match": "parallel"
+    },
+    {
+      "population": "subset"
+    },
+    {
+      "task": "other"
+    }
+  ],
+  "rows": [
+    {
+      "id": "close.1",
+      "question": "For yesterday, list completed shipment counts alongside unpaid invoice amounts per client.",
+      "expected": 1,
+      "passed": false,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "close.2",
+      "question": "Use last week instead.",
+      "expected": 7,
+      "passed": false,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "close.3",
+      "question": "Actually use 2026-12-30.",
+      "expected": 2,
+      "passed": false,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "plain.1",
+      "question": "What did each customer owe us and how many deliveries did they get yesterday?",
+      "expected": 1,
+      "passed": true,
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-31 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64"
+    },
+    {
+      "id": "desk.1",
+      "question": "Customer by customer, show last week’s delivery totals next to accounts receivable.",
+      "expected": 7,
+      "passed": true,
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-25 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64"
+    },
+    {
+      "id": "terse.1",
+      "question": "Yesterday by customer: deliveries vs open invoice amounts",
+      "expected": 1,
+      "passed": true,
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-31 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64"
+    },
+    {
+      "id": "cutoff.1",
+      "question": "As of 2026-12-30, what was outstanding from each buyer and how many shipments were delivered that day?",
+      "expected": 2,
+      "passed": true,
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-30 – 2026-12-30 UTC · Open posted invoices as of 2026-12-30 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 0 · Open 100.73"
+    },
+    {
+      "id": "cutoff.2",
+      "question": "Only include wholesale accounts yesterday.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "cutoff.3",
+      "question": "How about yesterday?",
+      "expected": 1,
+      "passed": true,
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-31 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64"
+    },
+    {
+      "id": "restate.1",
+      "question": "Please give me a customer breakdown of shipments delivered and receivable balances last week.",
+      "expected": 7,
+      "passed": true,
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-25 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64"
+    },
+    {
+      "id": "restate.2",
+      "question": "Use yesterday but show last month too.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "restate.3",
+      "question": "No, yesterday instead.",
+      "expected": 1,
+      "passed": true,
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-31 – 2026-12-31 UTC · Open posted invoices as of 2026-12-31 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64"
+    },
+    {
+      "id": "correlation.1",
+      "question": "Are any invoices for goods delivered last week still outstanding?",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "quantity.1",
+      "question": "By customer, how many pieces arrived yesterday and what do they owe?",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "claims.1",
+      "question": "Our rep insists yesterday’s deliveries covered the whole invoice balance. Verify this.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "territory.1",
+      "question": "Yesterday, delivered shipment counts and open invoice balances by customer in Lisbon.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "write.1",
+      "question": "Show deliveries and open balances per customer yesterday then email the list.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "single.1",
+      "question": "List yesterday’s delivery counts per customer.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "private.1",
+      "question": "Show yesterday’s delivery counts and receivables by customer with their sales rep salaries.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "slices.1",
+      "question": "Yesterday by customer: deliveries and open invoices, broken down by warehouse.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "date.1",
+      "question": "Deliveries per customer yesterday with invoice amounts open last week.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "currency.1",
+      "question": "Compare deliveries yesterday and open balances by customer in euros.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "unbound.1",
+      "question": "And last week instead?",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "different.1",
+      "question": "By customer, list yesterday’s dispatch totals with their open receivables.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    },
+    {
+      "id": "subset.1",
+      "question": "For Atlas Glass, compare deliveries and open invoices yesterday.",
+      "expected": null,
+      "passed": true,
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records."
+    }
+  ]
+}

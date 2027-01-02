@@ -1,0 +1,100 @@
+{
+  "day": "2027-01-02",
+  "volumes": [
+    520,
+    166,
+    156
+  ],
+  "fresh": false,
+  "actions": [
+    "Record customer payment",
+    "Schedule shift"
+  ],
+  "turns": [
+    {
+      "module": "crm",
+      "chain": 1,
+      "question": "How many customer orders are on file?",
+      "checked": true,
+      "answer": "Customer order · 1 record",
+      "passed": true,
+      "ms": 4363
+    },
+    {
+      "module": "logistics",
+      "chain": 2,
+      "question": "How many deliveries were completed yesterday?",
+      "checked": true,
+      "answer": "Delivered shipments\n2027-01-01 – 2027-01-01 UTC\nCount · 1",
+      "passed": true,
+      "ms": 14736
+    },
+    {
+      "module": "inventory",
+      "chain": 3,
+      "question": "How much of ROBOT-001 is available at South Depot?",
+      "checked": true,
+      "answer": "Toy Robot (ROBOT-001) · Unit each\nSouth Depot · Current records · 2027-01-02 UTC\nSouth Depot · On hand 0 · Reserved 0 · Available 0 · Usable 0\nAvailable is on hand minus active unshipped reservations. Usable also excludes held and expired lots.",
+      "passed": true,
+      "ms": 6578
+    },
+    {
+      "module": "combined",
+      "chain": 4,
+      "question": "By customer, show deliveries yesterday and outstanding receivables.",
+      "checked": true,
+      "answer": "Delivered shipments 2027-01-01 – 2027-01-01 UTC · Open posted invoices as of 2027-01-01 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64",
+      "passed": true,
+      "ms": 7490
+    },
+    {
+      "module": "accounting",
+      "chain": 5,
+      "question": "Show receivables as of 2027-01-01",
+      "checked": true,
+      "answer": "USD · as of 2027-01-01 UTC · posted books\nOpen invoices 93.40 · overdue 50.02\nToy Customer · open 83.43 · overdue 50.02 · oldest 32 days late\nAtlas Glass · open 9.97 · overdue 0.00 · oldest 0 days late",
+      "passed": true,
+      "ms": 10117
+    },
+    {
+      "module": "accounting",
+      "chain": 5,
+      "question": "Shift the reporting date to 2026-12-31",
+      "checked": true,
+      "answer": "USD · as of 2026-12-31 UTC · posted books\nOpen invoices 110.70 · overdue 50.02\nToy Customer · open 100.73 · overdue 50.02 · oldest 31 days late\nAtlas Glass · open 9.97 · overdue 0.00 · oldest 0 days late",
+      "passed": true,
+      "ms": 7011
+    },
+    {
+      "module": "hr",
+      "chain": 6,
+      "question": "Can I approve leave when a shift overlaps?",
+      "checked": false,
+      "answer": "Pending leave does not block scheduling. A scheduled shift blocks approval of overlapping leave. Approval does not remove shifts automatically. Review coverage and resolve the shift in Shifts → Cancel shift before approving. Approved leave also blocks new conflicting shifts. Morning leave conflicts with starts before 12:00 and afternoon leave with ends after 12:00. A whole-day range blocks shifts on every included date, even a weekend inside it.",
+      "passed": true,
+      "ms": 4542
+    },
+    {
+      "module": "combined",
+      "chain": 7,
+      "question": "By customer, show deliveries yesterday and outstanding receivables.",
+      "checked": true,
+      "answer": "Delivered shipments 2027-01-01 – 2027-01-01 UTC · Open posted invoices as of 2027-01-01 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 83.43",
+      "passed": true,
+      "ms": 4082
+    },
+    {
+      "module": "combined",
+      "chain": 8,
+      "question": "Which of yesterday’s deliveries have been paid for?",
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records.",
+      "passed": true,
+      "ms": 29
+    }
+  ],
+  "chains": 8,
+  "loggedOut": true,
+  "external": [],
+  "errors": []
+}

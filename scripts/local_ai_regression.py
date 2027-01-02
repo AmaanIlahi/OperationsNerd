@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = [sys.executable, '-B']
 # Add each new module's isolated API runner without replacing prior entries.
 API_SUITES = {'logistics': (), 'inventory': ('--inventory',), 'crm': ('--crm',),
-              'accounting': ('--accounting',), 'hr': ('--hr',)}
+              'accounting': ('--accounting',), 'hr': ('--hr',), 'combined': ('--combined',)}
 
 
 def live_commands():

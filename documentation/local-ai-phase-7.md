@@ -51,7 +51,9 @@ Start narrow. Add more metrics only with a definition, unit, event, population, 
 
 [Phase 7.6](local-ai-phase-7-6.md) is closed for now after Trial 7. Accounting remains experimental, read-only and off by default.
 
-[Phase 7.7](local-ai-phase-7-7.md) is in development. The HR pilot covers workflow guidance, examples and current leave policy settings. Personnel analytics remain withheld.
+[Phase 7.7](local-ai-phase-7-7.md) is closed for now. The HR pilot covers workflow guidance, examples and current leave policy settings. Personnel analytics remain withheld.
+
+[Phase 7.8](local-ai-phase-7-8.md) is experimental. Customer activity compares deliveries with open receivables through explicit CRM identity. The walkthrough exercises all five prior topics in the integrated app.
 
 The [inventory implementation and evaluation](local-ai-phase-7-4.md) includes the [screen and workbook audit](local-ai-phase-7-4-inventory-map.md) and the [São Paulo workload study](local-ai-phase-7-4-olist.md). Owner actions remain manual. The assistant can explain steps and present verified read-only calculations.
 

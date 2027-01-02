@@ -61,6 +61,19 @@ class Plan:
     link: str | None = None
 
 
+def authorize(conn, request, actor, bid, name):
+    rows = conn.execute("""SELECT b.current_version, v.version, v.spec_json, current_date AS today
+        FROM core.businesses b JOIN core.spec_versions v ON v.business_id=b.id
+        WHERE b.id=%s AND b.owner_key=%s AND current_database()=%s
+        ORDER BY v.version DESC LIMIT 501""", (bid, str(actor), name)).fetchall()
+    if not rows or len(rows) > 500 or rows[0]['current_version'] != rows[0]['version']:
+        raise HTTPException(409, 'Review CRM history before using local help.')
+    installs = conn.execute("""SELECT * FROM core.nerd_installations
+        WHERE nerd_id IN ('hr','logistics') ORDER BY nerd_id""").fetchall()
+    scope = catalog(rows, installs, [actor, bid, name, auth._token_hash(request.cookies[auth.SESSION_COOKIE])])
+    return scope
+
+
 def snapshot(request, bid, expected=None, plan=None):
     if not local_ai.permitted(request) or not local_ai.crm_enabled():
         raise HTTPException(403, 'Local CRM is unavailable.')
@@ -72,15 +85,7 @@ def snapshot(request, bid, expected=None, plan=None):
         conn.row_factory = dict_row
         conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
         conn.execute("SET LOCAL statement_timeout='2500ms'")
-        rows = conn.execute("""SELECT b.current_version, v.version, v.spec_json, current_date AS today
-            FROM core.businesses b JOIN core.spec_versions v ON v.business_id=b.id
-            WHERE b.id=%s AND b.owner_key=%s AND current_database()=%s
-            ORDER BY v.version DESC LIMIT 501""", (bid, str(actor), name)).fetchall()
-        if not rows or len(rows) > 500 or rows[0]['current_version'] != rows[0]['version']:
-            raise HTTPException(409, 'Review CRM history before using local help.')
-        installs = conn.execute("""SELECT * FROM core.nerd_installations
-            WHERE nerd_id IN ('hr','logistics') ORDER BY nerd_id""").fetchall()
-        scope = catalog(rows, installs, [actor, bid, name, auth._token_hash(request.cookies[auth.SESSION_COOKIE])])
+        scope = authorize(conn, request, actor, bid, name)
         if expected and scope.identity != expected:
             raise HTTPException(409, 'Workspace changed. Reset local help.')
         if plan:

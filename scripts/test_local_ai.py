@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 
-def main():
+def main(argv=None, *, combined_suite=None):
     import fasteners
     import pgserver
     from pgserver.postgres_server import PostgresServer
@@ -20,6 +20,7 @@ def main():
     modules.add_argument('--inventory', action='store_true')
     modules.add_argument('--crm', action='store_true')
     modules.add_argument('--accounting', action='store_true')
+    modules.add_argument('--combined', action='store_true')
     modules.add_argument('--hr', action='store_true')
     parser.add_argument('--hr-output', type=Path, help='New HR transcript for a live trial')
     parser.add_argument('--accounting-output', type=Path, help='New Accounting transcript for a live trial')
@@ -27,7 +28,10 @@ def main():
     parser.add_argument('--holdout', type=Path, help='New output file for the frozen inventory evaluation')
     parser.add_argument('--fixture-only', action='store_true', help='Validate the holdout database without asking questions')
     parser.add_argument('--workbook', type=Path, help='Also evaluate the pinned development questions')
-    args = parser.parse_args()
+    parser.add_argument('--combined-output', type=Path, help='New live combined report evidence')
+    args = parser.parse_args(argv)
+    if args.combined_output and not (args.live and args.combined):
+        parser.error('--combined-output requires --combined --live')
     if args.contracts and args.live:
         parser.error('Offline contracts cannot run in live mode')
     if args.holdout or args.fixture_only:
@@ -60,6 +64,10 @@ def main():
         if args.contracts:
             from tests_integration.test_local_ai_contracts import Contracts
             suite = Contracts
+        if args.combined:
+            from tests_integration.test_combined_ai import CombinedAI
+            suite = combined_suite(CombinedAI) if combined_suite else CombinedAI
+            suite.output = args.combined_output.resolve() if args.combined_output else None
         if args.hr:
             from tests_integration.test_hr_ai import HRAI
             suite = HRAI

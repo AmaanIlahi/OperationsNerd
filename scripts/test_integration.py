@@ -48,7 +48,7 @@ def main():
                 "tests_integration.test_imports_reports", "tests_integration.test_shipment_imports",
                 "tests_integration.test_recovery", "tests_integration.test_support", "tests_integration.test_local_ai",
                 "tests_integration.test_inventory_ai", "tests_integration.test_crm_ai", "tests_integration.test_accounting_ai", "-v"],
-            [sys.executable, "-m", "unittest", "tests_integration.test_hr", "tests_integration.test_hr_ai", "-v"],
+            [sys.executable, "-m", "unittest", "tests_integration.test_hr", "tests_integration.test_hr_ai", "tests_integration.test_combined_ai", "-v"],
             [sys.executable, "-m", "unittest", "tests_integration.test_accounting",
                 "tests_integration.test_accounting_purchase_sale",
                 "tests_integration.test_accounting_cogs", "tests_integration.test_accounting_cogs_double_count", "tests_integration.test_accounting_cogs_memo_link",
