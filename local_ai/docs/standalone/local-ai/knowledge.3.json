@@ -1,0 +1,1364 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "logisticsnerd-0.1.0-knowledge.3",
+  "articles": [
+    {
+      "id": "workspace.choose-surface",
+      "title": "Choose the right LogisticsNerd workspace",
+      "area": "workspace",
+      "routes": [
+        "/business.html",
+        "/purchasing.html",
+        "/shipments.html"
+      ],
+      "scope": "orientation",
+      "summary": "Start in Business setup & records for a customer order. Use Purchasing to buy and receive goods, then Shipping to send reserved goods to your customer.",
+      "aliases": [
+        "which page",
+        "which screen",
+        "where to start",
+        "first order"
+      ],
+      "prerequisites": [],
+      "steps": [
+        "Use Business setup & records to create customer orders and submit their demand.",
+        "Use Purchasing for supplier quotes, purchase approvals, receiving, and purchase progress. Use Shipping for customer shipments from reservations."
+      ],
+      "constraints": [
+        "An estimate, a purchase commitment, a receipt, and a customer dispatch are four distinct events."
+      ],
+      "related": [
+        "business.draft-order",
+        "purchasing.read-demand",
+        "shipping.create-draft"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/navigation.ts",
+          "contains": "Business setup & records"
+        }
+      ]
+    },
+    {
+      "id": "workspace.local-access",
+      "title": "Open a workspace and recover from a load failure",
+      "area": "workspace",
+      "routes": [
+        "/business.html",
+        "/purchasing.html",
+        "/shipments.html"
+      ],
+      "scope": "orientation",
+      "summary": "The local browser UI opens the persistent workspaces automatically. A workspace load failure can indicate that its backend is unavailable.",
+      "aliases": [
+        "could not load shipping",
+        "could not load purchasing",
+        "workspace connection",
+        "retry",
+        "bearer token"
+      ],
+      "prerequisites": [],
+      "steps": [
+        "Open Business setup & records, Purchasing, or Shipping from the navigation.",
+        "If the workspace fails to load, check that the configured local backend is running and select Retry.",
+        "Use Refresh when the already-open workspace needs the latest committed data."
+      ],
+      "constraints": [
+        "Server credentials stay out of the browser. The normal UI does not ask for an API token.",
+        "A loopback frontend can still use a remote database. A fully local deployment needs a local database configuration too."
+      ],
+      "related": [
+        "shipping.refresh-retry"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "## Failure and retry behavior"
+        },
+        {
+          "path": "docs/purchasing/setup.md",
+          "contains": "## Local runtime"
+        },
+        {
+          "path": "docs/purchasing/setup.md",
+          "contains": "Save the result locally as `LOGISTICS_DATABASE_URL`"
+        }
+      ]
+    },
+    {
+      "id": "business.setup",
+      "title": "Create the business workspace",
+      "area": "business",
+      "routes": [
+        "/business.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "The setup questionnaire creates the standard record tables and stores optional business requirements as notes.",
+      "aliases": [
+        "business onboarding",
+        "create my workspace",
+        "requirements notes",
+        "new company"
+      ],
+      "prerequisites": [],
+      "steps": [
+        "Open Business setup & records. If a workspace already exists, open Business settings to review or change its setup.",
+        "Enter the business name and a three-letter currency. Set whether the business keeps physical stock. Add an activity or requirements notes if useful.",
+        "Choose Create my workspace for initial setup, or Save settings for an existing workspace. Use Back to records to close settings and return to the tables."
+      ],
+      "constraints": [
+        "Standard tables include suppliers, customers, items, locations, carriers, employees, customer orders, and order lines.",
+        "Requirements notes do not create fields. Use the table and field controls to change the schema."
+      ],
+      "related": [
+        "business.fields",
+        "business.records"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/business-workspace.md",
+          "contains": "The setup questionnaire asks for the business name"
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "Create my workspace"
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "Back to records"
+        }
+      ]
+    },
+    {
+      "id": "business.records",
+      "title": "Manage and archive related records",
+      "area": "business",
+      "routes": [
+        "/business.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Record forms support add, edit, archive, restore, and delete. Archive keeps historical relationships.",
+      "aliases": [
+        "archive supplier",
+        "restore customer",
+        "delete blocked",
+        "employee record",
+        "related record",
+        "show archived records"
+      ],
+      "prerequisites": [
+        "Use Business setup & records. Create any related master record before choosing it on a form."
+      ],
+      "steps": [
+        "Choose the table and fill its fields marked *. Suppliers, Customers, Locations, Shippers, and Employees require Name. Items require a unique SKU and Name. Description and Unit are optional on Items.",
+        "Select Add record for a new record or Edit and Save changes for an existing record. Choose Cancel edit to leave the edit. If a save reports a stale version, refresh and reopen the exact record before deciding which changes to reapply.",
+        "Use Archive to keep history while removing a record from new selections. Use Show archived records and Restore to reactivate it. Delete requires confirmation and succeeds only if other records do not refer to that record."
+      ],
+      "constraints": [
+        "Delete is blocked for records still referenced. Approved documents keep their historical references.",
+        "Creating an employee record creates no login or purchase approval rights.",
+        "Work through standard record forms for master data. Stock and approved purchase documents use their own commands."
+      ],
+      "related": [
+        "business.fields",
+        "purchasing.approve"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/business-workspace.md",
+          "contains": "## Working with records"
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "Show archived records"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "_field(\"sku\", \"SKU\", required=True, unique=True)"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "(\"carriers\", \"Shippers\", \"carrier\""
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "Cancel edit"
+        }
+      ]
+    },
+    {
+      "id": "business.fields",
+      "title": "Create a custom table or add a field",
+      "area": "business",
+      "routes": [
+        "/business.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Registered record definitions drive the forms. Schema changes in the workspace are additive.",
+      "aliases": [
+        "custom table",
+        "required field",
+        "add a field",
+        "change field type",
+        "rename column",
+        "add attribute"
+      ],
+      "prerequisites": [
+        "A relationship field needs an existing target table."
+      ],
+      "steps": [
+        "Use Create your own table for a new record type. Choose the field types and constraints.",
+        "On an existing table, expand Add a field and supply its definition.",
+        "Use an optional field for a table that already contains records."
+      ],
+      "constraints": [
+        "Supported types include text, whole number, money in minor units, yes/no, date, and relationship.",
+        "Adding a required field to a populated table is rejected. Renaming, removing, or changing the type of a field requires a separate migration workflow.",
+        "Tables created outside the registered workspace do not appear automatically in its forms."
+      ],
+      "related": [
+        "business.records"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/business-workspace.md",
+          "contains": "Use **Create your own table**"
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "If records already exist, add an optional field first."
+        }
+      ]
+    },
+    {
+      "id": "business.draft-order",
+      "title": "Create a draft customer order and its lines",
+      "area": "business",
+      "routes": [
+        "/business.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "One order header links to its customer. Separate order-line records describe the items and quantities.",
+      "aliases": [
+        "new order",
+        "order header",
+        "customer address",
+        "order lines",
+        "required by",
+        "selling price"
+      ],
+      "prerequisites": [
+        "The customer and each item must be active in Business setup & records. Create a customer order header before adding its lines."
+      ],
+      "steps": [
+        "In Customer orders, enter a unique Order number, select Customer, and enter Order date and Currency. Ship to address is optional. Select Add record.",
+        "Choose Open order lines. In Customer order lines, select the correct Customer order and Item, enter the positive whole Quantity and Unit price (minor units), and set Required by if needed. Choose Add record for each line.",
+        "Check the header and all active lines before submission. Unit price is the customer-facing price. It does not set a purchasing budget."
+      ],
+      "constraints": [
+        "The selling price is customer-facing. It does not set a purchasing budget.",
+        "Draft records can be corrected before submission."
+      ],
+      "related": [
+        "business.submit-order",
+        "purchasing.read-demand"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/business-workspace.md",
+          "contains": "## Entering a customer order"
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "Open order lines"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "_field(\"unit_price_minor\", \"Unit price (minor units)\""
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "_field(\"ship_to_address\", \"Ship to address\")"
+        }
+      ]
+    },
+    {
+      "id": "business.submit-order",
+      "title": "Submit the customer order to Purchasing",
+      "area": "business",
+      "routes": [
+        "/business.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Submission publishes all active order lines as purchasing demand in one transaction and freezes the submitted records.",
+      "aliases": [
+        "submit to purchasing",
+        "draft not visible in purchasing",
+        "publish demand",
+        "submitted read only",
+        "amend customer order"
+      ],
+      "prerequisites": [
+        "Use an unarchived draft with an active customer and at least one active order line. Each active line must reference an active item."
+      ],
+      "steps": [
+        "In Customer orders, verify the Order number, the Record number and the active lines. Select Submit to purchasing for that row and confirm.",
+        "Check that the order is marked Submitted · read only. This publishes demand. Purchasing, receiving and stock changes are separate.",
+        "In Purchasing, use Refresh and find Customer demand. Verify the local order reference by matching the Record number from Business with the suffix of local:customer_orders:<id>. Verify the individual demand line separately before allocating."
+      ],
+      "constraints": [
+        "Submitting the order creates demand. It does not itself place a supplier PO or move stock.",
+        "The submitted order header and lines become read-only. Current forms do not support amendment or cancellation of submitted orders.",
+        "A matching submission retry does not publish duplicate demand."
+      ],
+      "related": [
+        "business.draft-order",
+        "purchasing.read-demand",
+        "purchasing.verify-customer-line"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/business-workspace.md",
+          "contains": "Submission publishes all active lines as customer demand"
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "Submit to purchasing"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "Add at least one active line before submitting the order"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "f\"local:customer_order_lines:{line['id']}\", f\"local:customer_orders:{record_id}\""
+        },
+        {
+          "path": "src/business.ts",
+          "contains": "Submitted · read only"
+        }
+      ]
+    },
+    {
+      "id": "purchasing.read-demand",
+      "title": "Read customer demand and the purchase shortage",
+      "area": "purchasing",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Customer demand shows the order number and reference, demand Line, Required by, Ordered, Reserved, Inbound and Remaining to buy.",
+      "aliases": [
+        "customer demand",
+        "remaining to buy",
+        "shortage",
+        "inbound",
+        "reserved",
+        "required date",
+        "required by missing",
+        "customer demand deadline",
+        "local customer order reference"
+      ],
+      "prerequisites": [
+        "Identify the intended order and its exact customer line. Refresh if the view may be stale."
+      ],
+      "steps": [
+        "In Customer demand, check the Line and Order columns. Match a local order reference to the verified Customer orders Record number in Business setup & records. Verify the specific line before using it for purchasing.",
+        "Read Remaining to buy for the current shortage. Compare it with Reserved and Inbound on that line. The form only shows the currently loaded workspace values.",
+        "Read Required by on the same demand line. A dash means no deadline is recorded. Check with the customer if you need a date."
+      ],
+      "constraints": [
+        "Approved inbound is a commitment. Only actual accepted receipts add physical stock.",
+        "Compare the displayed shortage with the deadline read from the verified Business order line or an authorized source. A missing required-by date is unspecified.",
+        "The order’s selling price does not supply a purchasing budget."
+      ],
+      "related": [
+        "business.submit-order",
+        "purchasing.quote",
+        "stock.by-location",
+        "purchasing.verify-customer-line"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Remaining to buy"
+        },
+        {
+          "path": "docs/purchasing/function-map.md",
+          "contains": "### Dates and quantities"
+        },
+        {
+          "path": "docs/purchasing/business-workspace.md",
+          "contains": "treated as the customer's purchasing budget."
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "'Remaining to buy', 'Currency'"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "_field(\"required_by\", \"Required by\", \"date\")"
+        },
+        {
+          "path": "logistics_persistence/api.py",
+          "contains": "demand[\"remaining_to_buy\"] = max"
+        }
+      ]
+    },
+    {
+      "id": "purchasing.verify-customer-line",
+      "title": "Verify the customer order and demand line before allocating",
+      "area": "purchasing",
+      "routes": [
+        "/purchasing.html",
+        "/business.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Match the order number in Business and Purchasing. Purchasing also shows the internal order reference and a distinct demand-line ID. Verify both before selecting a customer line.",
+      "aliases": [
+        "which customer line",
+        "which order belongs to the allocation",
+        "verify order record number",
+        "local:customer_orders",
+        "order number missing from dropdown",
+        "same item on two orders",
+        "does the customer line belong to my order",
+        "verify demand line before save"
+      ],
+      "prerequisites": [
+        "Have the intended order number and line. Use the persistent Business and Purchasing workspaces."
+      ],
+      "steps": [
+        "Open Business setup & records → Customer orders. Find the exact Order number and check its Record number and submitted status. In Purchasing → Customer demand, match local:customer_orders:<id> to that verified Record number.",
+        "Verify which demand Line belongs to the intended Customer order lines record. Compare the verified order, item and ordered quantity. If more than one candidate matches or the row is unclear, ask an authorized operator to confirm the Business order-line to demand-line mapping before selecting a row.",
+        "Use the verified demand Line number in the Customer line selector. If Purchasing filters out that line after you choose the Draft purchase line, stop and recheck the item and existing supplier allocation. Use the Customer allocations table to verify the saved purchase line, customer line and quantity."
+      ],
+      "constraints": [
+        "The display Order number, Business Record number, Business order-line Record number, Purchasing demand Line number and purchase Allocation number are distinct.",
+        "The local order reference suffix establishes the order header only. A matching item name alone does not establish the demand line.",
+        "For demand created outside Business, use an authorized record source to verify both identities."
+      ],
+      "related": [
+        "business.submit-order",
+        "purchasing.read-demand",
+        "purchasing.allocate"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/business.ts",
+          "contains": "<th>Record</th>"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "f\"local:customer_order_lines:{line['id']}\", f\"local:customer_orders:{record_id}\""
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "['Line', 'Order', 'Item', 'Required by', 'Ordered'"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "['Allocation','Purchase line','Customer line','Quantity']"
+        }
+      ]
+    },
+    {
+      "id": "purchasing.quote",
+      "title": "Save a supplier quote version",
+      "area": "purchasing",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Record actual supplier terms with a priced quantity, available capacity, expected delivery date, and expiry.",
+      "aliases": [
+        "supplier quote",
+        "save quote version",
+        "unit price",
+        "minor units",
+        "expired quote",
+        "capacity"
+      ],
+      "prerequisites": [
+        "Confirm actual supplier terms. If Supplier or Item has no eligible choice, add or restore the corresponding active record in Business setup & records and refresh Purchasing."
+      ],
+      "steps": [
+        "Open Record a supplier quote in Purchasing. Choose the active supplier and item from the actual terms.",
+        "Enter Priced quantity, Available quantity, Unit price in minor units, Currency, Expected delivery date and Quote expiry. Verify date and expiry against the supplier terms before saving.",
+        "Select Save quote version. In Saved quote versions, check the supplier, item, priced quantity, capacity, price in minor units, expected date and expiry. Check that you have the current version before using it."
+      ],
+      "constraints": [
+        "The browser form records a unit-price quote. For USD, 425 minor units mean $4.25 per unit.",
+        "Saving terms creates an immutable quote version. Use a new version when terms change."
+      ],
+      "related": [
+        "purchasing.draft-and-line",
+        "purchasing.approve"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Unit price in minor units"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "pricing_kind:'unit'"
+        },
+        {
+          "path": "docs/purchasing/function-map.md",
+          "contains": "### Quote and approval rules"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Quote expiry"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Saved quote versions"
+        }
+      ]
+    },
+    {
+      "id": "purchasing.draft-and-line",
+      "title": "Create a purchase draft and add a quote-backed line",
+      "area": "purchasing",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Each purchase draft belongs to one supplier and currency. An eligible version of a supplier quote supplies the line terms.",
+      "aliases": [
+        "create draft purchase",
+        "PO draft",
+        "add line",
+        "exact priced quantity",
+        "quote supplier mismatch"
+      ],
+      "prerequisites": [
+        "An eligible saved quote version exists."
+      ],
+      "steps": [
+        "Under Create a purchase draft, choose the supplier and currency and select Create draft.",
+        "In Add a purchase line, choose the draft and Quote version. Check supplier and currency. An expired quote, a quote with a past delivery date or a version already used on a line is not available for a new line.",
+        "For a unit price, enter the number you need up to the lower of the priced quantity and capacity. For a fixed total, use the exact priced quantity. Choose Add line. Check the Quote and Quantity under Purchase lines."
+      ],
+      "constraints": [
+        "The quote supplier and currency must match the PO. The backend enforces priced quantity and capacity limits. Fixed-total quotes require their exact priced quantity.",
+        "An exact quote version can only be linked to one purchase line at a time."
+      ],
+      "related": [
+        "purchasing.quote",
+        "purchasing.allocate"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Choose one supplier for this purchase."
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "quantity.value = quote ? String(quoteLimit(quote))"
+        },
+        {
+          "path": "logistics_persistence/purchasing.py",
+          "contains": "Quote supplier and currency must match the purchase order"
+        },
+        {
+          "path": "logistics_rules/selection.py",
+          "contains": "total price covers exactly"
+        },
+        {
+          "path": "logistics_rules/selection.py",
+          "contains": "unit terms price at most"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Math.min(quote.quantity_priced, quote.capacity_quantity)"
+        }
+      ]
+    },
+    {
+      "id": "purchasing.allocate",
+      "title": "Allocate a purchase line to customer demand",
+      "area": "purchasing",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Allocations connect a draft purchase line to matching customer demand. The standalone form limits each demand line to one supplier.",
+      "aliases": [
+        "save allocation",
+        "cost share",
+        "split sourcing",
+        "second supplier missing",
+        "customer line",
+        "one supplier per demand line"
+      ],
+      "prerequisites": [
+        "Verify the draft purchase line and the exact customer demand line for the same item. Match the internal local order reference to its Business record and verify the individual line. If the match is unclear, stop before saving."
+      ],
+      "steps": [
+        "In Allocate to a customer, select the verified Draft purchase line. In Customer line choose the verified demand Line number. A matching item alone or a similar-looking order label is insufficient.",
+        "Enter Allocated quantity and any required Cost share in minor units. Select Save allocation only after checking the target, quantity and remaining customer demand.",
+        "In Review and approve → Customer allocations, verify the saved Purchase line, Customer line and Quantity. Repeat for other verified customer lines if the purchase line supplies several customers."
+      ],
+      "constraints": [
+        "The browser filters out a demand line if it already has an allocation from another logical supplier. The backend can represent split sourcing.",
+        "Quantities for the purchase line must be allocated to demand before approval. Where a multi-allocation budget requires explicit cost shares, provide them and make them sum to the line cost."
+      ],
+      "related": [
+        "purchasing.draft-and-line",
+        "purchasing.approve",
+        "purchasing.verify-customer-line",
+        "purchasing.read-demand"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "This interface keeps each customer shortage with one supplier"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "return !sameSupplier(allocatedOrder?.supplier_id, po?.supplier_id);"
+        },
+        {
+          "path": "docs/purchasing/function-map.md",
+          "contains": "### Quote and approval rules"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "['Allocation','Purchase line','Customer line','Quantity']"
+        }
+      ]
+    },
+    {
+      "id": "purchasing.approve",
+      "title": "Review and approve a purchase order",
+      "area": "purchasing",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Approval freezes purchase terms without adding stock. If usable free stock remains or the shortage has changed, keep the purchase in draft and recheck demand and stock. An authorized approver must also verify the quote is current.",
+      "aliases": [
+        "approve purchase",
+        "expiry approval",
+        "freeze terms",
+        "can approve purchases",
+        "stock unchanged",
+        "usable free stock remains",
+        "remaining customer shortage",
+        "approval permission",
+        "fully allocated draft rejected"
+      ],
+      "prerequisites": [
+        "Use an authorized purchasing approver. Creating an employee record does not grant approval.",
+        "Match the Quote number in Purchase lines to Saved quote versions. Check the supplier, item, currency, expiry, expected delivery, customer deadline, shortage, allocations and budget. Confirm the terms with the supplier if they have changed."
+      ],
+      "steps": [
+        "In Review and approve, verify the PO, its Purchase lines and Customer allocations. Refresh and compare the current Remaining to buy with what the draft would cover. Check usable free stock before approving. Lot holds and expiry can make usable stock differ from the displayed Available balance.",
+        "If the app reports usable free stock, a changed shortage, a stale quote or an unauthorized approver, leave the purchase in draft. Reread the specific records and resolve the named prerequisite. For a manual free-stock reservation use the separate authorized backend or operator path. Purchasing and Shipping do not offer that browser action.",
+        "When every prerequisite is verified, select the exact Draft purchase to approve and choose Approve purchase. Check that its Status is approved and that stock is unchanged. Record a delivery only after physical goods arrive."
+      ],
+      "constraints": [
+        "Approval rechecks terms, expiry, quantities, applicable deadlines and budgets, and actor approval permission.",
+        "Approved terms and allocations are frozen. This UI has no approved-PO amend or cancel action.",
+        "Approval changes no on-hand inventory."
+      ],
+      "related": [
+        "purchasing.allocate",
+        "receiving.record-delivery",
+        "purchasing.verify-customer-line"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Approve purchase"
+        },
+        {
+          "path": "docs/purchasing/function-map.md",
+          "contains": "Approval requires an adapter-supplied actor binding"
+        },
+        {
+          "path": "docs/purchasing/setup.md",
+          "contains": "Approval adds **no stock**"
+        },
+        {
+          "path": "logistics_persistence/purchasing.py",
+          "contains": "Usable free stock remains; reserve available stock"
+        },
+        {
+          "path": "logistics_persistence/purchasing.py",
+          "contains": "Purchase allocation exceeds the remaining customer shortage"
+        },
+        {
+          "path": "logistics_persistence/purchasing.py",
+          "contains": "Actor is not authorized to approve purchases"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "['Line','PO','Quote','Item','Quantity']"
+        },
+        {
+          "path": "logistics_persistence/records.py",
+          "contains": "employees-do-not-grant-access"
+        }
+      ]
+    },
+    {
+      "id": "purchasing.progress",
+      "title": "Read purchase and customer allocation progress",
+      "area": "purchasing",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Read progress shows the totals from accepted receipts by purchase line and customer line. It cannot identify a specific delivery or supply an Allocation ID.",
+      "aliases": [
+        "purchase progress",
+        "read progress",
+        "outstanding PO quantity",
+        "partial receipt remaining",
+        "allocation progress"
+      ],
+      "prerequisites": [
+        "The purchase order already exists."
+      ],
+      "steps": [
+        "Select the exact Purchase order in Purchase progress and choose Read progress.",
+        "Check Ordered, Received and Outstanding for each purchase line, and the customer-line totals beneath it. Use those totals to check remaining quantities.",
+        "For an Allocation ID, match the Purchase line and Customer line in Review and approve → Customer allocations. To confirm a specific physical delivery, use its exact reference and an authorized receipt source. Aggregate progress alone cannot prove that delivery was posted."
+      ],
+      "constraints": [
+        "Outstanding quantities are computed from receipt records. The progress screen is a read view.",
+        "Use the actual outstanding limit when entering another partial delivery."
+      ],
+      "related": [
+        "receiving.record-delivery",
+        "receiving.reservation-splits"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Read progress"
+        },
+        {
+          "path": "docs/purchasing/setup.md",
+          "contains": "Outstanding quantities are calculated from receipt records."
+        },
+        {
+          "path": "docs/purchasing/function-map.md",
+          "contains": "Outstanding quantities are computed from accepted receipts."
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "['Customer line','Allocated','Received','Outstanding']"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "['Allocation','Purchase line','Customer line','Quantity']"
+        }
+      ]
+    },
+    {
+      "id": "receiving.record-delivery",
+      "title": "Record an actual delivery and its physical portions",
+      "area": "receiving",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Enter a whole delivery as one transaction. Each portion records physical stock exactly once.",
+      "aliases": [
+        "record delivery and reservations",
+        "add received portion",
+        "partial delivery",
+        "physical quantity received",
+        "delivery reference",
+        "lot expiry",
+        "receive goods"
+      ],
+      "prerequisites": [
+        "Have a physical delivery and its exact document reference, an approved purchase line, an active Stock location and current outstanding quantities. Verify each intended allocation in Review and approve before entering a reservation split."
+      ],
+      "steps": [
+        "In Receive a whole delivery, enter the verified Delivery / supplier document reference and Received date.",
+        "For each physical portion select Approved PO line and Stock location, and enter Physical quantity received. Use Add received portion for another physical row. Enter lot and expiry when applicable. Record each physical quantity once.",
+        "Enter verified Reservation splits on the relevant portions and select Record delivery and reservations once. Verify the saved delivery response, refresh progress and check the stock and order reservations before moving to Shipping. If the response is unclear, use receipt verification and recovery before resubmitting."
+      ],
+      "constraints": [
+        "Multiple portions and their reservations save together or roll back together.",
+        "Actual receipts add stock. Recording an approved PO alone does not add stock.",
+        "Partial deliveries can use the same PO line with distinct physical delivery references, within outstanding limits.",
+        "A saved receipt can contain several purchase orders. A selected purchase line tells you what is on the form. It cannot prove that the delivery was saved."
+      ],
+      "related": [
+        "receiving.reservation-splits",
+        "receiving.retry",
+        "purchasing.progress",
+        "shipping.create-draft"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Record delivery and reservations"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Physical quantity received"
+        },
+        {
+          "path": "docs/purchasing/function-map.md",
+          "contains": "## Receiving connection"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Add received portion"
+        },
+        {
+          "path": "logistics_persistence/stock.py",
+          "contains": "Atomically receive a physical delivery and its explicit purchase allocations."
+        },
+        {
+          "path": "logistics_persistence/guide_records.py",
+          "contains": "facts['Linked purchases']"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Receipt number for chat"
+        }
+      ]
+    },
+    {
+      "id": "receiving.reservation-splits",
+      "title": "Divide received stock across customer reservations",
+      "area": "receiving",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Find the Allocation number in Review and approve → Customer allocations, on the same row as the verified Purchase line and Customer line. Use Read progress for outstanding quantities.",
+      "aliases": [
+        "reservation splits",
+        "allocation id customer line id quantity",
+        "receiving allocation",
+        "reserve on receipt",
+        "where to find allocation id",
+        "allocation id versus customer line",
+        "receiving allocation id",
+        "receive into free stock"
+      ],
+      "prerequisites": [
+        "Verify the approved purchase line, its Allocation ID and linked Customer line. Check current outstanding quantities for the purchase and customer allocation."
+      ],
+      "steps": [
+        "In Review and approve → Customer allocations, match the Purchase line and Customer line to the verified order and read the Allocation number from the same row. Read progress shows aggregate outstanding totals, but does not show the Allocation ID.",
+        "In Reservation splits on the matching received portion, enter one row per split in this order: Allocation ID, Customer line ID, quantity. Use positive whole quantities. Across portions, stay within the physical quantity of each row and the outstanding caps for the purchase line and each allocation.",
+        "Leave Reservation splits empty only when receiving into free stock. After a saved order-linked receipt, confirm the intended order in Shipping and check its reservation and Available to plan."
+      ],
+      "constraints": [
+        "A split reserves part of the physical receipt. It does not post a second stock movement.",
+        "Invalid lines or splits prevent the whole delivery from posting.",
+        "The customer's PO allocation and the PO line each have outstanding limits."
+      ],
+      "related": [
+        "receiving.record-delivery",
+        "purchasing.progress",
+        "shipping.plan-quantity"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Leave splits empty to receive free stock."
+        },
+        {
+          "path": "src/domain/receiving-guide.ts",
+          "contains": "Use allocation ID, customer line ID, quantity for each reservation split."
+        },
+        {
+          "path": "docs/purchasing/function-map.md",
+          "contains": "both outstanding limits"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "['Allocation','Purchase line','Customer line','Quantity']"
+        },
+        {
+          "path": "logistics_persistence/purchasing.py",
+          "contains": "Receipt allocation does not match its purchase and customer lines"
+        },
+        {
+          "path": "logistics_persistence/purchasing.py",
+          "contains": "Receipt exceeds outstanding purchase allocation quantity"
+        }
+      ]
+    },
+    {
+      "id": "receiving.retry",
+      "title": "Recover an uncertain delivery submission",
+      "area": "receiving",
+      "routes": [
+        "/purchasing.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Keep the original reference and exact inputs for the same physical delivery. An error after submission may be a failed refresh. Aggregate progress cannot confirm the identity of a specific receipt.",
+      "aliases": [
+        "delivery timed out",
+        "duplicate delivery ref",
+        "network error receipt",
+        "did the receipt save",
+        "retry delivery",
+        "save succeeded but refresh failed",
+        "receipt response lost",
+        "receipt acknowledged",
+        "delivery already recorded",
+        "verify exact delivery reference"
+      ],
+      "prerequisites": [
+        "Before any retry, preserve the original physical delivery reference, received date, portions, quantities and reservation splits. Determine whether the command was acknowledged, rejected, or is still unconfirmed."
+      ],
+      "steps": [
+        "If the receipt command was acknowledged, refresh Purchasing and inspect the resulting progress and stock. Treat a subsequent refresh failure as a stale view rather than a new delivery. Reconcile the exact receipt through an authorized source if the view still cannot confirm it.",
+        "If you did not receive a confirmation, keep the original reference and inputs. Have an authorized person check that exact delivery before you try again. A receipt number can identify a saved delivery. Progress totals alone cannot.",
+        "If you see an already-recorded or outstanding-quantity conflict, stop and reconcile the original delivery. A new request key does not guarantee replay. Keep the same reference for the same physical delivery and use a new reference only for physically distinct goods."
+      ],
+      "constraints": [
+        "Purchasing keeps the key for the same pending request while the tab is open. It clears the key after a successful command response, before refreshing the workspace. Reload also clears the key. The physical delivery reference provides separate duplicate protection.",
+        "Changing the payload creates a new logical request. It is not a retry of the original delivery."
+      ],
+      "related": [
+        "receiving.record-delivery",
+        "purchasing.progress",
+        "shipping.refresh-retry"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/setup.md",
+          "contains": "The delivery reference identifies physical goods independently"
+        },
+        {
+          "path": "docs/purchasing/setup.md",
+          "contains": "After an uncertain response, retry without editing that request"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "if (body) pending.delete(identity)"
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "const value = await work(new FormData(form));"
+        },
+        {
+          "path": "logistics_persistence/stock.py",
+          "contains": "this physical delivery has already been recorded"
+        },
+        {
+          "path": "logistics_persistence/db.py",
+          "contains": "SELECT operation,payload,result FROM command_requests"
+        }
+      ]
+    },
+    {
+      "id": "stock.by-location",
+      "title": "Read on-hand, reserved, and free stock",
+      "area": "stock",
+      "routes": [
+        "/purchasing.html",
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Stock views show ledger On hand, Reserved and Available by item and location. Lot eligibility can make usable stock differ from the displayed balance.",
+      "aliases": [
+        "inventory by location",
+        "stock by location",
+        "on hand",
+        "free stock",
+        "available stock",
+        "why did inventory change"
+      ],
+      "prerequisites": [],
+      "steps": [
+        "Open Stock by location in Purchasing or Inventory by location in Shipping.",
+        "Read On hand, Reserved and Available for the item and location. Available is the ledger balance after reservations. For approval or dispatch, verify eligibility through an authorized source if lot holds, expiry or the usable-stock cap are unclear.",
+        "For a confirmed customer order, inspect its active reservations and Available to plan separately. Manual reservation of free stock uses the separate authorized backend or operator path."
+      ],
+      "constraints": [
+        "Available stock is on hand minus reserved. An order's Available to plan is an order-reservation quantity after draft commitments.",
+        "Receiving moves physical inventory in. Dispatch moves it out. Drafts and carrier status updates leave physical stock unchanged."
+      ],
+      "related": [
+        "shipping.plan-quantity",
+        "shipping.dispatch",
+        "receiving.record-delivery"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/shipments.ts",
+          "contains": "Available is on hand minus reserved."
+        },
+        {
+          "path": "src/purchasing.ts",
+          "contains": "Stock by location"
+        },
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "On-hand and reserved quantities decrease by"
+        },
+        {
+          "path": "logistics_persistence/stock.py",
+          "contains": "Available stock eligible on the supplied business date, across locations."
+        }
+      ]
+    },
+    {
+      "id": "shipping.create-draft",
+      "title": "Create a customer shipment draft and add reserved items",
+      "area": "shipping",
+      "routes": [
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "A shipment draft belongs to one customer order and is filled from available reservations for that order.",
+      "aliases": [
+        "create draft shipment",
+        "add shipment line",
+        "reserved items",
+        "order to shipment"
+      ],
+      "prerequisites": [
+        "Select a known customer order with eligible reserved stock."
+      ],
+      "steps": [
+        "Under Choose a customer order, select the order and review its reservation quantities.",
+        "Enter a unique shipment number and select Create draft.",
+        "Select the draft, choose a reservation under Add reserved items, enter an eligible whole quantity, and select Add shipment line."
+      ],
+      "constraints": [
+        "A shipment may contain several eligible reservation lines for the same order. A reservation appears at most once in a shipment.",
+        "Creating a draft and adding lines do not move stock.",
+        "If the order lacks reservations, use Receive goods to open Purchasing and record a matched delivery."
+      ],
+      "related": [
+        "shipping.plan-quantity",
+        "shipping.split-and-carriers",
+        "receiving.reservation-splits"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "## Demo sequence"
+        },
+        {
+          "path": "src/shipments.ts",
+          "contains": "Add reserved items"
+        },
+        {
+          "path": "logistics_persistence/fulfillment.py",
+          "contains": "Choose an existing customer order before creating a shipment"
+        }
+      ]
+    },
+    {
+      "id": "shipping.plan-quantity",
+      "title": "Interpret Available to plan and avoid double allocation",
+      "area": "shipping",
+      "routes": [
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Available to plan is the quantity eligible for a new draft line after quantities already shipped or assigned to undispatched drafts.",
+      "aliases": [
+        "remaining stock",
+        "on draft shipments",
+        "available to plan",
+        "already on draft",
+        "reservation remainder",
+        "cannot add quantity"
+      ],
+      "prerequisites": [
+        "Use a current snapshot for the selected order and reservation."
+      ],
+      "steps": [
+        "Read the reservation's Remaining, On draft shipments, and Available to plan values.",
+        "Use Available to plan as the cap. For an active reservation, it is Remaining minus On draft shipments, floored at zero.",
+        "When the requested quantity exceeds the cap, explain the shortage and offer a smaller eligible quantity or more matched stock after receipt and reservation."
+      ],
+      "constraints": [
+        "Remaining already excludes shipped quantities. Available to plan already accounts for draft commitments. Avoid subtracting either amount a second time.",
+        "Do not borrow another order's reservation or assume an inbound promise is available to plan.",
+        "Saved shipment lines have no edit or removal control in the current workspace."
+      ],
+      "related": [
+        "shipping.create-draft",
+        "shipping.split-and-carriers",
+        "stock.by-location",
+        "shipping.refresh-retry"
+      ],
+      "sourceRefs": [
+        {
+          "path": "logistics_persistence/fulfillment.py",
+          "contains": "AS available_to_plan"
+        },
+        {
+          "path": "logistics_persistence/stock.py",
+          "contains": "shipment line exceeds reservation remainder not already on a draft"
+        },
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "Quantities on every undispatched draft reduce"
+        }
+      ]
+    },
+    {
+      "id": "shipping.split-and-carriers",
+      "title": "Split one customer order across separate shipments",
+      "area": "shipping",
+      "routes": [
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Create separate drafts for partial deliveries or different carriers. Each dispatch records one carrier for its shipment.",
+      "aliases": [
+        "send now and later",
+        "two carriers",
+        "multiple transport companies",
+        "split shipment",
+        "partial fulfillment"
+      ],
+      "prerequisites": [
+        "Identify the customer order, lines or items, and current reservation availability. Confirm a carrier and reference for each shipment before actual dispatch."
+      ],
+      "steps": [
+        "For each portion that can ship, create a separate draft under the same customer order and add eligible quantities from its reservations.",
+        "Leave any unreceived or unreserved quantity outstanding. Plan its separate shipment after it is received and reserved.",
+        "For each draft, use Dispatch shipment with its own carrier, dispatch date, and a tracking reference or existing label reference."
+      ],
+      "constraints": [
+        "Different carriers go on separate shipment drafts. The workspace dispatches a shipment as a whole.",
+        "A supplier is the source of purchased stock. A carrier is the transport company recorded on the outgoing shipment.",
+        "Multiple shipment lines can belong to one draft when they belong to the same order. One carrier does not imply one item per shipment."
+      ],
+      "related": [
+        "shipping.create-draft",
+        "shipping.plan-quantity",
+        "shipping.dispatch",
+        "purchasing.allocate",
+        "receiving.reservation-splits"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/shipments.ts",
+          "contains": "Separate shipments can fulfill the order in portions."
+        },
+        {
+          "path": "src/shipments.ts",
+          "contains": "3. Dispatch this shipment"
+        },
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "A shipment contains one customer order"
+        },
+        {
+          "path": "logistics_persistence/stock.py",
+          "contains": "INSERT INTO logistics.shipment_dispatches"
+        }
+      ]
+    },
+    {
+      "id": "shipping.dispatch",
+      "title": "Dispatch a prepared shipment",
+      "area": "shipping",
+      "routes": [
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Dispatch posts the saved shipment lines to the stock ledger and consumes the reserved quantities.",
+      "aliases": [
+        "dispatch shipment",
+        "tracking reference",
+        "label reference",
+        "ship order",
+        "posted movement"
+      ],
+      "prerequisites": [
+        "A draft exists with its saved lines. The goods are ready to leave."
+      ],
+      "steps": [
+        "Review the draft lines and dispatch impact.",
+        "Enter Carrier and Dispatch date, plus a Tracking reference or an existing Label reference.",
+        "Select Dispatch shipment once. Review the resulting status, movement traces, and Inventory by location."
+      ],
+      "constraints": [
+        "Either an existing tracking or label reference is sufficient. The app does not issue the reference.",
+        "Dispatch moves stock and fixes the saved lines and dispatch details.",
+        "Do not treat draft creation, line entry, or saving carrier information as a completed dispatch."
+      ],
+      "related": [
+        "shipping.create-draft",
+        "shipping.delivery-events",
+        "shipping.capability-limits",
+        "stock.by-location"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "either a tracking"
+        },
+        {
+          "path": "src/shipments.ts",
+          "contains": "Enter a tracking reference or a label reference before dispatch."
+        },
+        {
+          "path": "logistics_persistence/stock.py",
+          "contains": "dispatch requires as_of and a label or tracking reference"
+        }
+      ]
+    },
+    {
+      "id": "shipping.delivery-events",
+      "title": "Record delivery status without a second stock movement",
+      "area": "shipping",
+      "routes": [
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Carrier events update shipment history. Delivered stays the final derived status.",
+      "aliases": [
+        "carrier update",
+        "mark delivered",
+        "record carrier update",
+        "failed delivery",
+        "out for delivery",
+        "inventory duplicate"
+      ],
+      "prerequisites": [
+        "The shipment has been dispatched and the carrier event actually occurred."
+      ],
+      "steps": [
+        "Select the shipment and open Record a carrier update.",
+        "Choose the update, enter Update date and time, and add optional details.",
+        "Select Save carrier update. Check Delivery history and the shipment status."
+      ],
+      "constraints": [
+        "In transit, Out for delivery, Failed delivery, Exception, and Delivered events are available.",
+        "Carrier updates do not move inventory. Dispatch already posted the shipment's stock movement.",
+        "Delivered remains final even if a later event is recorded in history."
+      ],
+      "related": [
+        "shipping.dispatch",
+        "stock.by-location"
+      ],
+      "sourceRefs": [
+        {
+          "path": "src/shipments.ts",
+          "contains": "Save carrier update"
+        },
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "Delivery events do not move stock."
+        },
+        {
+          "path": "logistics_persistence/stock.py",
+          "contains": "shipment has not been dispatched"
+        }
+      ]
+    },
+    {
+      "id": "shipping.refresh-retry",
+      "title": "Refresh shipment facts and recover a failed response",
+      "area": "shipping",
+      "routes": [
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Read fresh shipment and reservation values before deciding what can ship. A saved action with a failed refresh can be reconciled safely.",
+      "aliases": [
+        "working stale snapshot",
+        "action was saved",
+        "refresh failed",
+        "retry dispatch",
+        "failed refresh shipment",
+        "failed order switch",
+        "previous shipment still shown",
+        "saved but refresh failed"
+      ],
+      "prerequisites": [
+        "Preserve the exact command inputs. Verify the intended selected order and shipment before using the visible reservations."
+      ],
+      "steps": [
+        "If switching order or shipment fails, the previous selection is restored. Use Refresh, then confirm the displayed Customer order, shipment number and reservation quantities before continuing.",
+        "For a network failure, keep the original form open so the same request can retain its key. If Shipping reports the action was saved but the refresh failed, refresh and verify the shipment and its lines or events before deciding whether to retry.",
+        "If a retry is needed in the original form, keep the exact inputs. If the form was lost or the result is uncertain, reconcile the existing record before any new command."
+      ],
+      "constraints": [
+        "An uncertain request should keep the same input and logical request key while the form is open.",
+        "A failed refresh does not make an old displayed quantity current.",
+        "When a refresh cannot obtain current state, explain the uncertainty and avoid a shipment feasibility claim."
+      ],
+      "related": [
+        "shipping.plan-quantity",
+        "shipping.dispatch",
+        "receiving.retry"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "## Failure and retry behavior"
+        },
+        {
+          "path": "src/shipments.ts",
+          "contains": "The action was saved, but the latest view could not be loaded."
+        },
+        {
+          "path": "src/shipments.ts",
+          "contains": "selectedOrder = previousOrder; selectedShipment = previousShipment;"
+        },
+        {
+          "path": "src/shipments.ts",
+          "contains": "selectedShipment = previous; control.value = String(previous"
+        }
+      ]
+    },
+    {
+      "id": "shipping.capability-limits",
+      "title": "Explain live carrier, label, route, and edit limits",
+      "area": "shipping",
+      "routes": [
+        "/shipments.html"
+      ],
+      "scope": "persistent-ui",
+      "summary": "Shipping records user-supplied dispatch references and updates. Carrier selection, routing, label purchase, and live tracking are outside this screen.",
+      "aliases": [
+        "buy a label",
+        "book carrier",
+        "fastest route",
+        "automatic tracking",
+        "edit shipment line",
+        "cancel draft"
+      ],
+      "prerequisites": [],
+      "steps": [
+        "Arrange the service externally and obtain the tracking or existing label reference.",
+        "Use the existing carrier, dispatch date, and reference in Shipping for the actual dispatch."
+      ],
+      "constraints": [
+        "Shipping cannot book carriers, buy or generate labels, calculate routes, or poll live tracking.",
+        "Existing saved shipment lines are immutable in the UI. The workspace offers no edit, remove, or cancel action for them."
+      ],
+      "related": [
+        "shipping.dispatch",
+        "shipping.delivery-events"
+      ],
+      "sourceRefs": [
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "Carrier names, tracking references and label references are entered manually."
+        },
+        {
+          "path": "docs/purchasing/shipping-workspace.md",
+          "contains": "removing or cancelling a saved line is outside this UI/API change."
+        }
+      ]
+    }
+  ]
+}

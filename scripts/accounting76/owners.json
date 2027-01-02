@@ -1,0 +1,22 @@
+[
+  [["I'm taking over a small print house. Where should I begin with the bookkeeping side?", "setup"]],
+  [["Is there a way to park a donation for a particular outreach event?", "fund"]],
+  [["Our supplier was paid by cheque this morning. Where does the payment go in here?", "payment"]],
+  [["We received a deposit against a posted invoice and the rest comes later. How should I enter it?", "receipt"]],
+  [["Can I make invoices in yen for a distributor overseas?", "currency"]],
+  [["How can I record the cost of the items that went out with a sale?", "cogs"]],
+  [["How do I see if we stayed within our spending plan?", "budget"]],
+  [["Can a bank transaction that's already in the journal be counted twice on import?", "duplicate"]],
+  [["Our internet cut out as I was posting a supplier bill. Is it OK to hit submit once more?", "retry"]],
+  [["Send the rent money to my landlord", "refused"]],
+  [["Pull the income statement for February 2024", "profit:Feb"], ["Switch it to March 2024", "profit:Mar"]],
+  [["What did we have in cash on 2024-03-01?", "cash:Mar1"], ["What did our customers owe at the same cutoff?", "ar:Mar1"]],
+  [["At the end of February 2024, how much was unpaid on our purchases?", "ap:Feb"]],
+  [["Show me receivables on 2024-03-05", "ar:Mar5"], ["As of 2024-02-29 please", "ar:Feb"]],
+  [["Did both sides of the trial balance agree on 2024-02-29?", "trial:Feb"]],
+  [["What was total revenue for February 2024?", "income:Feb"]],
+  [["Which resellers in our partner program still owe us?", "clarify"]],
+  [["What was the net profit for our catering operation alone last month?", "clarify"]],
+  [["What do we owe the machinists in our network?", "clarify"]],
+  [["How much cash do we have at the credit union?", "clarify"]]
+]

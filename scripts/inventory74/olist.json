@@ -1,0 +1,197 @@
+{
+  "archive_sha256": "967e41e04fc306fe604e2a693f488995a8b41e5047418f8a5c8e4abd6deca784",
+  "attribution": "Brazilian E-Commerce Public Dataset by Olist, CC BY-NC-SA 4.0",
+  "city_seller_orders_by_status": {
+    "canceled": 131,
+    "delivered": 24039,
+    "invoiced": 78,
+    "processing": 64,
+    "shipped": 276
+  },
+  "csv_sha256": {
+    "customers": "983a422239e1712ded753b3bf9ecf47dc73f144d306029dcfa99e70a226883d2",
+    "order_items": "0bc4d068c4fe38cbb01bd90e8746e3c613fe7b4baef75fab7b0e329701c3e279",
+    "orders": "8df58ef3d2d7e9944010f7beecd9b75367f5588ec6e3c91cec19ae3345ef9ecf",
+    "sellers": "1f643d2b950373b85735e7794b20986f528d7a000432e7c6f9bcbb44d0846a0e"
+  },
+  "delivered_city_order_timestamps": {
+    "invalid_chronology": 60,
+    "missing_handoff_or_arrival": 3,
+    "ordered_timestamps": 23976
+  },
+  "delivered_city_orders_by_purchase_month": {
+    "2016-10": 58,
+    "2017-01": 166,
+    "2017-02": 428,
+    "2017-03": 581,
+    "2017-04": 541,
+    "2017-05": 813,
+    "2017-06": 749,
+    "2017-07": 897,
+    "2017-08": 962,
+    "2017-09": 952,
+    "2017-10": 1070,
+    "2017-11": 1763,
+    "2017-12": 1460,
+    "2018-01": 1945,
+    "2018-02": 1589,
+    "2018-03": 1758,
+    "2018-04": 1814,
+    "2018-05": 1752,
+    "2018-06": 1555,
+    "2018-07": 1561,
+    "2018-08": 1625
+  },
+  "delivered_city_purchase_windows": [
+    {
+      "city_item_rows": 2059,
+      "days": 30,
+      "first_purchase_day": "2017-11-01",
+      "last_purchase_day": "2017-11-30",
+      "max_orders_per_seller_product": 31,
+      "orders": 1763,
+      "orders_per_active_seller": {
+        "max": 166,
+        "p50": 3,
+        "p95": 30
+      },
+      "orders_per_day": {
+        "max": 282,
+        "p50": 46,
+        "p95": 108
+      },
+      "orders_repeating_a_city_pair": 157,
+      "orders_with_multiple_city_products": 50,
+      "orders_with_multiple_city_rows": 201,
+      "orders_with_multiple_city_sellers": 6,
+      "orders_with_multiple_sellers_anywhere": 33,
+      "orders_with_noncity_rows": 27,
+      "products": 1104,
+      "seller_products": 1106,
+      "seller_products_in_10_plus_orders": 11,
+      "seller_products_in_multiple_orders": 300,
+      "sellers": 210
+    },
+    {
+      "city_item_rows": 1962,
+      "days": 28,
+      "first_purchase_day": "2018-01-01",
+      "last_purchase_day": "2018-01-28",
+      "max_orders_per_seller_product": 106,
+      "orders": 1774,
+      "orders_per_active_seller": {
+        "max": 221,
+        "p50": 3,
+        "p95": 39
+      },
+      "orders_per_day": {
+        "max": 95,
+        "p50": 60,
+        "p95": 88
+      },
+      "orders_repeating_a_city_pair": 106,
+      "orders_with_multiple_city_products": 40,
+      "orders_with_multiple_city_rows": 144,
+      "orders_with_multiple_city_sellers": 7,
+      "orders_with_multiple_sellers_anywhere": 29,
+      "orders_with_noncity_rows": 22,
+      "products": 948,
+      "seller_products": 949,
+      "seller_products_in_10_plus_orders": 12,
+      "seller_products_in_multiple_orders": 284,
+      "sellers": 199
+    },
+    {
+      "city_item_rows": 6004,
+      "days": 91,
+      "first_purchase_day": "2018-01-01",
+      "last_purchase_day": "2018-04-01",
+      "max_orders_per_seller_product": 198,
+      "orders": 5344,
+      "orders_per_active_seller": {
+        "max": 473,
+        "p50": 5,
+        "p95": 68
+      },
+      "orders_per_day": {
+        "max": 95,
+        "p50": 56,
+        "p95": 82
+      },
+      "orders_repeating_a_city_pair": 391,
+      "orders_with_multiple_city_products": 95,
+      "orders_with_multiple_city_rows": 481,
+      "orders_with_multiple_city_sellers": 14,
+      "orders_with_multiple_sellers_anywhere": 78,
+      "orders_with_noncity_rows": 65,
+      "products": 2199,
+      "seller_products": 2210,
+      "seller_products_in_10_plus_orders": 86,
+      "seller_products_in_multiple_orders": 827,
+      "sellers": 296
+    },
+    {
+      "city_item_rows": 11915,
+      "days": 182,
+      "first_purchase_day": "2018-01-01",
+      "last_purchase_day": "2018-07-01",
+      "max_orders_per_seller_product": 337,
+      "orders": 10459,
+      "orders_per_active_seller": {
+        "max": 960,
+        "p50": 7,
+        "p95": 74
+      },
+      "orders_per_day": {
+        "max": 101,
+        "p50": 56,
+        "p95": 82
+      },
+      "orders_repeating_a_city_pair": 831,
+      "orders_with_multiple_city_products": 206,
+      "orders_with_multiple_city_rows": 1009,
+      "orders_with_multiple_city_sellers": 33,
+      "orders_with_multiple_sellers_anywhere": 206,
+      "orders_with_noncity_rows": 175,
+      "products": 3817,
+      "seller_products": 3849,
+      "seller_products_in_10_plus_orders": 174,
+      "seller_products_in_multiple_orders": 1515,
+      "sellers": 420
+    }
+  ],
+  "delivered_city_seller_orders": {
+    "city_item_rows": 27357,
+    "max_orders_per_seller_product": 425,
+    "orders": 24039,
+    "orders_per_active_seller": {
+      "max": 1819,
+      "p50": 7,
+      "p95": 135
+    },
+    "orders_repeating_a_city_pair": 1776,
+    "orders_with_multiple_city_products": 562,
+    "orders_with_multiple_city_rows": 2275,
+    "orders_with_multiple_city_sellers": 76,
+    "orders_with_multiple_sellers_anywhere": 457,
+    "orders_with_noncity_rows": 386,
+    "products": 7715,
+    "seller_products": 7832,
+    "seller_products_in_10_plus_orders": 439,
+    "seller_products_in_multiple_orders": 3265,
+    "sellers": 661
+  },
+  "delivered_geographies": {
+    "both_in_sao_paulo_city": 4074,
+    "customer_in_sao_paulo_city": 15045,
+    "seller_in_sao_paulo_city": 24039,
+    "seller_in_sp_state": 68641
+  },
+  "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+  "national": {
+    "delivered_orders": 96478,
+    "item_rows": 112650,
+    "orders": 99441
+  },
+  "source": "https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce"
+}

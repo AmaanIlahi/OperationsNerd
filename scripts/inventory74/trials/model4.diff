@@ -1,0 +1,17 @@
+--- model5.py
++++ model4.py
+@@ -43,2 +42,0 @@
+-For sites choose keep if one site is named or no site is mentioned. Select all_sites only if a
+-previously selected site filter must be removed because the text explicitly calls for a group of sites.
+@@ -48,0 +47,3 @@
++SITE_CHANGE = """For sites choose keep if one site is named or no site is mentioned. Select all_sites only if a
++previously selected site filter must be removed because the text explicitly calls for a group of sites.
++"""
+@@ -258,2 +259,5 @@
+-    dimensions = await decide(worker, SCOPE, dict(previous=prior, question=marked),
+-                              limitation=['none', *LIMITATIONS], sites=['keep', 'all_sites'])
++    fields = dict(limitation=['none', *LIMITATIONS])
++    if scoped:
++        fields['sites'] = ['keep', 'all_sites']
++    dimensions = await decide(worker, SCOPE + ('\n' + SITE_CHANGE if scoped else ''),
++                              dict(previous=prior, question=marked), **fields)

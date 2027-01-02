@@ -151,3 +151,9 @@ main.logistics-wide #crm-pane { padding: 30px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
 }
+
+#crm-help { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; }
+#crm-help .crm-transcript { flex: 1; overflow-y: auto; min-height: 0; }
+#crm-help .crm-transcript strong { color: var(--green); font-size: 12px; }
+#crm-help .row { flex-wrap: wrap; }
+#crm-help > button { align-self: flex-end; }

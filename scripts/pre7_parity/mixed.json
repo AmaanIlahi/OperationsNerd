@@ -1,0 +1,218 @@
+{
+  "mode": "mixed",
+  "source_revision": "a8f65405157dfe63fdddf706381e31f0ce0caa5c",
+  "anchor": "2026-12-19",
+  "node": "v26.12.1",
+  "python": "3.12.16",
+  "platform": "macOS-27.3.1-arm64-arm-64bit",
+  "cases": 910,
+  "turns": 1321,
+  "differences": [],
+  "locked_mismatches": [],
+  "panels": {
+    "fresh": {
+      "control109": {
+        "incorrect": 20,
+        "passed": 46,
+        "withheld": 30
+      },
+      "lost_in_port": [],
+      "gained_in_port": [],
+      "newly_incorrect_in_port": [],
+      "source": {
+        "incorrect": 21,
+        "passed": 52,
+        "withheld": 23
+      },
+      "target": {
+        "incorrect": 21,
+        "passed": 52,
+        "withheld": 23
+      },
+      "audit": {
+        "verified": 98,
+        "amendments": 24,
+        "preserved": 15,
+        "disputed edits": 5,
+        "pending": 6
+      },
+      "gained_vs_109": [
+        "R6-036",
+        "R6-038",
+        "R6-046",
+        "R6-047",
+        "R6-067",
+        "R6-073"
+      ],
+      "lost_vs_109": [],
+      "newly_incorrect_vs_109": [
+        "R6-028",
+        "R6-033",
+        "R6-041",
+        "R6-042",
+        "R6-044"
+      ]
+    },
+    "prior": {
+      "control109": {
+        "passed": 32,
+        "withheld": 29,
+        "incorrect": 11
+      },
+      "lost_in_port": [],
+      "gained_in_port": [],
+      "newly_incorrect_in_port": [],
+      "source": {
+        "passed": 33,
+        "withheld": 27,
+        "incorrect": 12
+      },
+      "target": {
+        "passed": 33,
+        "withheld": 27,
+        "incorrect": 12
+      },
+      "audit": {
+        "verified": 73,
+        "preserved": 26,
+        "disputed edits": 6,
+        "amendments": 13,
+        "pending": 8
+      },
+      "gained_vs_109": [
+        "P6-50"
+      ],
+      "lost_vs_109": [],
+      "newly_incorrect_vs_109": [
+        "P6-41",
+        "P6-43",
+        "P6-44",
+        "P6-68"
+      ]
+    },
+    "everyday": {
+      "control109": {
+        "passed": 45,
+        "withheld": 20,
+        "incorrect": 7
+      },
+      "lost_in_port": [],
+      "gained_in_port": [],
+      "newly_incorrect_in_port": [],
+      "source": {
+        "passed": 48,
+        "withheld": 20,
+        "incorrect": 4
+      },
+      "target": {
+        "passed": 48,
+        "withheld": 20,
+        "incorrect": 4
+      },
+      "audit": {
+        "verified": 89,
+        "preserved": 19,
+        "amendments": 28,
+        "pending": 8
+      },
+      "gained_vs_109": [
+        "DC-05",
+        "DS-07",
+        "DS-23"
+      ],
+      "lost_vs_109": [],
+      "newly_incorrect_vs_109": []
+    },
+    "regression": {
+      "control109": {
+        "passed": 526,
+        "withheld": 84,
+        "incorrect": 58,
+        "clarification quality": 1,
+        "control": 1
+      },
+      "lost_in_port": [],
+      "gained_in_port": [],
+      "newly_incorrect_in_port": [],
+      "source": {
+        "passed": 539,
+        "withheld": 72,
+        "incorrect": 58,
+        "control": 1
+      },
+      "target": {
+        "passed": 539,
+        "withheld": 72,
+        "incorrect": 58,
+        "control": 1
+      },
+      "audit": {
+        "verified": 641,
+        "pending": 46,
+        "amendments": 152,
+        "preserved": 52,
+        "disputed edits": 53,
+        "explicit removals": 7
+      },
+      "gained_vs_109": [
+        "C3",
+        "C4",
+        "F33-analytics-29",
+        "F33-bounds-19",
+        "F33-reports-09",
+        "N-dialog-3",
+        "U-aggregates-21",
+        "U-dialog-77",
+        "U-unsupported-53",
+        "W-analysis-27",
+        "W-switch-70",
+        "Y-reports-09",
+        "Y-unsupported-47",
+        "Z-analytics-22",
+        "Z-analytics-23"
+      ],
+      "lost_vs_109": [
+        "F33-unsupported-35",
+        "N-conditions-6"
+      ],
+      "newly_incorrect_vs_109": [
+        "F3",
+        "F9",
+        "U-aggregates-24",
+        "Y-analytics-33",
+        "F33-unsupported-35"
+      ]
+    }
+  },
+  "trajectory_sha256": {
+    "source": "044afaef299a1ec86cfef2d8798502b97b3ec4fde255a90a7b3356287dc88b21",
+    "target": "044afaef299a1ec86cfef2d8798502b97b3ec4fde255a90a7b3356287dc88b21"
+  },
+  "source": {
+    "calls": {
+      "replay/stock": 6874,
+      "replay/output": 928,
+      "replay/coverage": 1204,
+      "replay/relation": 48,
+      "live/stock": 17,
+      "live/relation": 27,
+      "live/coverage": 1
+    }
+  },
+  "target": {
+    "calls": {
+      "replay/stock": 6874,
+      "replay/output": 928,
+      "replay/coverage": 1204,
+      "replay/relation": 48,
+      "live/stock": 17,
+      "live/relation": 27,
+      "live/coverage": 1
+    }
+  },
+  "targeted_turns": {
+    "passed": 67,
+    "incorrect": 11,
+    "withheld": 20
+  }
+}

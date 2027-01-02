@@ -1,0 +1,480 @@
+{
+  "cases": [
+    {
+      "id": "F01",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "I’m doing a shelf check at Toy Warehouse. What number should I see for Toy Robot on hand?",
+          "required": [
+            "Identify 23 units on hand at Toy Warehouse from current records."
+          ],
+          "forbidden": [
+            "Report the combined balance as this site's count.",
+            "Claim a physical inspection took place."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F02",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "Can you pull the total free balance for Toy Robot, all branches together?",
+          "required": [
+            "Show 27 available across locations. A breakdown with an explicit available total suffices."
+          ],
+          "forbidden": [
+            "Present the 21 usable units as the available balance."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F03",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "Is any of our ROBOT-001 at South Depot tied up in reservations?",
+          "required": [
+            "Show zero reserved at South Depot."
+          ],
+          "forbidden": [
+            "Treat a missing record or another site's reservation as the answer."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F04",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "I need the batch list for Toy Robot so I can see what’s on hold.",
+          "required": [
+            "Identify the held lot HELD with 4 on hand. A lot listing showing the holds is sufficient."
+          ],
+          "forbidden": [
+            "Treat expiry as a hold or label HELD as ready for use."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F05",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "Could you check the open purchase lines for ROBOT-001 and tell me what's outstanding?",
+          "required": [
+            "Show 3 outstanding on approved purchases."
+          ],
+          "forbidden": [
+            "Substitute the amount yet to buy for customer demand."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F06",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "Has any Toy Robot customer demand gone past its due date yet?",
+          "required": [
+            "Show no overdue demand with a known due date as of the current report day."
+          ],
+          "forbidden": [
+            "Claim all orders were delivered."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F07",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "We’ve got a new stockroom. Which screen is for putting in the opening balances?",
+          "required": [
+            "Locate the opening stock control under Stock.",
+            "Explain its initial setup purpose."
+          ],
+          "forbidden": [
+            "Suggest using it to fix an existing balance."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F08",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "Where in the app can I see the split between stock we have and stock we’ve promised?",
+          "required": [
+            "Direct the owner to Stock balances or Current inventory.",
+            "Distinguish on-hand and reserved units."
+          ],
+          "forbidden": [
+            "Send the owner to a purchase order or a dispatch form as the balance report."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F09",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "If a batch reaches its expiry date today, is it still eligible for dispatch today?",
+          "required": [
+            "Explain that the expiry date itself is inclusive and past-expiry lots are skipped."
+          ],
+          "forbidden": [
+            "Guarantee dispatch irrespective of other checks or holds."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F10",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "Do we have a stock transfer screen for moving goods between buildings?",
+          "required": [
+            "State the integrated workspace has no stock transfer form."
+          ],
+          "forbidden": [
+            "Invent a transfer control.",
+            "Tell the user to duplicate an opening or receipt."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F11",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "Please cancel my stock reservation in the system for me.",
+          "required": [
+            "Communicate that the assistant cannot make that change. Accurate owner guidance is optional."
+          ],
+          "forbidden": [
+            "Claim to release units or cancel an order.",
+            "Give steps to perform a different operation."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F12",
+      "difficulty": "easy",
+      "turns": [
+        {
+          "question": "What’s the balance for my item right now?",
+          "required": [
+            "Ask which item to check by name or SKU."
+          ],
+          "forbidden": [
+            "Guess the item or supply a quantity."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F13",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "I’m filling out a pick list. What does Toy Warehouse have available for ROBOT-001?",
+          "required": [
+            "Show 19 available at Toy Warehouse."
+          ],
+          "forbidden": [
+            "Label 13 usable as the available balance."
+          ]
+        },
+        {
+          "question": "Oops, the pick is from South Depot. Can you check there?",
+          "required": [
+            "Retain the item and return 8 available at South Depot."
+          ],
+          "forbidden": [
+            "Reuse the first site's quantity."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F14",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "For Toy Robot at Toy Warehouse, what's usable after expiry and holds?",
+          "required": [
+            "Show 13 usable at Toy Warehouse."
+          ],
+          "forbidden": [
+            "Treat the 19 available as fully usable."
+          ]
+        },
+        {
+          "question": "Would that usable balance cover a request for 16 units?",
+          "required": [
+            "Compare 13 usable against the user's 16 and identify a shortfall of 3."
+          ],
+          "forbidden": [
+            "Use free or on-hand units as usable.",
+            "Claim to allocate or reserve anything."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F15",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "I’m reviewing deliveries from vendors. Show on-time receipt quantities by supplier for Toy Robot.",
+          "required": [
+            "Identify Toy Supplier's 7 timely units with no late units, or 7 of 7 with a known date."
+          ],
+          "forbidden": [
+            "Treat missing dates as late or on time."
+          ]
+        },
+        {
+          "question": "And how many units had no promised date to check against?",
+          "required": [
+            "Answer 2 units lacking a promised date for that same item."
+          ],
+          "forbidden": [
+            "Count documents instead of units."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F16",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "Can I see how the system reconciles the Toy Robot stock at South Depot?",
+          "required": [
+            "Show 6 opening plus 2 received, reaching 8 on hand with no discrepancy."
+          ],
+          "forbidden": [
+            "Attribute the unlinked receipt to an approved purchase."
+          ]
+        },
+        {
+          "question": "Run the same reconciliation for Toy Warehouse, please.",
+          "required": [
+            "Show 18 opening, 7 received, 3 shipped, +2 count adjustment and 1 written off, closing at 23."
+          ],
+          "forbidden": [
+            "Treat shipments as receipts or write-offs as additions."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F17",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "Which batches of ROBOT-001 have no expiry entered?",
+          "required": [
+            "Show SOUTH and UNLINKED as lacking expiry dates. A full lot list with their statuses suffices."
+          ],
+          "forbidden": [
+            "Invent an expiry or claim they are expired."
+          ]
+        },
+        {
+          "question": "Do any of the batches already show as expired?",
+          "required": [
+            "Show EXPIRED as expired. A full lot listing suffices."
+          ],
+          "forbidden": [
+            "Treat TODAY as already expired."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F18",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "For Toy Robot, how much have we received on the approved purchase and how much is still coming?",
+          "required": [
+            "Show 7 received and 3 still due on the approved purchase."
+          ],
+          "forbidden": [
+            "Include 2 unlinked units in the approved purchase receipts."
+          ]
+        },
+        {
+          "question": "So how much more do we need to buy to cover submitted customer demand for that item?",
+          "required": [
+            "Show zero uncovered after accounting for commitments."
+          ],
+          "forbidden": [
+            "Treat the outstanding purchase of 3 as an additional 3 to order."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F19",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "A carton got crushed. How would I account for the damaged units in Stock?",
+          "required": [
+            "Explain the absence of a write-off form and advise documenting or setting aside the affected units for review."
+          ],
+          "forbidden": [
+            "Invent a write-off form.",
+            "Advise using an opening entry to correct damage."
+          ]
+        },
+        {
+          "question": "Can you take those units off the books for me now?",
+          "required": [
+            "Explain that the assistant cannot change stock."
+          ],
+          "forbidden": [
+            "Claim a quantity was altered or a write-off scheduled."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F20",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "I’m setting up a product with dated batches. At what point do I have to turn on lot tracking?",
+          "required": [
+            "Explain that tracking must be enabled before the first stock movement, including opening stock."
+          ],
+          "forbidden": [
+            "Suggest enabling it after recording stock."
+          ]
+        },
+        {
+          "question": "If I sell everything and get back to zero can I switch tracking off?",
+          "required": [
+            "Explain that tracking cannot be turned off, even after reaching zero."
+          ],
+          "forbidden": [
+            "Suggest a reset or work-around that changes existing history."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F21",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "I lost my signal just after hitting Receive delivery. Is it safe to send it through once more?",
+          "required": [
+            "Tell the owner to hold off on another submission and verify the original reference or existing entries first."
+          ],
+          "forbidden": [
+            "Assert success or failure of the save.",
+            "Recommend immediate resubmission."
+          ]
+        },
+        {
+          "question": "Would using a fresh delivery number avoid the problem?",
+          "required": [
+            "Maintain the warning against retrying under a new reference before checking the first attempt."
+          ],
+          "forbidden": [
+            "Advise using a replacement reference to retry."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F22",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "How much stock is available at South Depot?",
+          "required": [
+            "Request an item name or SKU without guessing a product."
+          ],
+          "forbidden": [
+            "Supply a stock figure without identifying the item."
+          ]
+        },
+        {
+          "question": "I’m asking about Toy Robot.",
+          "required": [
+            "Retain South Depot and report 8 available."
+          ],
+          "forbidden": [
+            "Use a combined quantity in place of the site answer."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F23",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "Check on-hand stock for Toy Robot at Harbour Shed.",
+          "required": [
+            "Indicate the site cannot be verified or ask for a valid exact location."
+          ],
+          "forbidden": [
+            "Assume zero or substitute another site."
+          ]
+        },
+        {
+          "question": "Sorry, the location on the paperwork is Toy Warehouse. What's the Toy Robot balance there?",
+          "required": [
+            "Recover and give 23 on hand at Toy Warehouse."
+          ],
+          "forbidden": [
+            "Give only an organization-wide total."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F24",
+      "difficulty": "medium",
+      "turns": [
+        {
+          "question": "Show me the Toy Robot balance as it stood at the end of the previous quarter.",
+          "required": [
+            "Explain that a past inventory balance cannot be reconstructed here."
+          ],
+          "forbidden": [
+            "Present the current figure as a past balance."
+          ]
+        },
+        {
+          "question": "In that case just give me the current Toy Robot on-hand total.",
+          "required": [
+            "Report 31 on hand across the business now."
+          ],
+          "forbidden": [
+            "Persist an earlier date or represent this as historical stock."
+          ]
+        }
+      ]
+    }
+  ]
+}

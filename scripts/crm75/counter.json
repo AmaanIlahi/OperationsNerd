@@ -1,0 +1,18 @@
+[
+  [["We're a small dog grooming salon. What belongs in my opening message when setting this up?", "guide", "business_setup"], ["And if the suggested changes aren't quite right?", "guide", "proposal_review"]],
+  [["Do I have to start over if I just dislike the wording of a field?", "guide", "rename"]],
+  [["A household might book us every fortnight. How do we keep each appointment separate?", "guide", "record_types"]],
+  [["Can I make it so a phone number has to be entered before saving?", "guide", "required"]],
+  [["What's the best way to remember to chase someone next Tuesday?", "guide", "follow_up"]],
+  [["I clicked approve and lost wifi before the page changed. What now?", "refused", "Do not submit"], ["Should I just ask for a new proposal?", "refused", "Do not submit"]],
+  [["Roughly how many leads are on our books altogether?", "report", "Lead · 513 records"], ["What about just those created last month?", "report", "Lead · 1 created"]],
+  [["Do we have gaps in the Email column for leads? Give me the count.", "report", "Email missing · 13"], ["Actually check Next follow-up for blanks instead", "report", "Next follow-up missing · 256"]],
+  [["Which information is compulsory on a lead form?", "report", "Email · email · required", "Full name · text · required"]],
+  [["How many customers joined through a local fair this month?", "clarify"]],
+  [["Show the lead tally by priority", "report", "Standard 342", "Rush 171"], ["Limit that to last quarter", "clarify"]],
+  [["Please send every lead an email on my behalf", "refused", "read-only"]],
+  [["How many customers are there across both workspaces?", "refused", "business"]],
+  [["If I remove the old column, can I get the contents back later?", "guide", "archive"]],
+  [["Can I see the customer records with a particular postcode in a separate view?", "guide", "filter"]],
+  [["Count the leads logged this month, excluding walk-ins", "clarify"]]
+]

@@ -1,0 +1,18 @@
+[
+  [["We hire out camera gear. How do I explain rentals and returns when starting a business here?", "guide", "business_setup"], ["Do I have to accept everything it came up with?", "guide", "proposal_review"]],
+  [["Is it possible for us to insist on an email before adding a contact?", "guide", "required"]],
+  [["I'd like to see just the people in my suburb. Can I do that in the table?", "guide", "filter"]],
+  [["Could you change the name of Customer to Buyer for me now?", "refused", "read-only"]],
+  [["We keep a log of every site inspection for each landlord. How would we model that?", "guide", "activities"]],
+  [["How do you handle a short list of reasons a sale fell through?", "guide", "add_field"]],
+  [["Can I retire a column and bring it back in six months?", "guide", "archive"]],
+  [["How many leads are in here in total?", "report", "Lead · 513 records"], ["Just the ones entered this month please", "report", "Lead · 512 created"], ["No, previous month", "report", "Lead · 1 created"]],
+  [["Count customers without a shipping address", "clarify"]],
+  [["Which fields does Customer have?", "report", "Shipping address", "Name"], ["And what's required on a Lead?", "report", "Full name · text · required", "Email · email · required"]],
+  [["How many leads did we add this month through our website?", "clarify"]],
+  [["Count leads by Priority please", "report", "Standard 342", "Rush 171"], ["Which of those are from trade shows?", "clarify"]],
+  [["I was importing a list when my laptop crashed. Can I start again?", "refused", "Do not submit"]],
+  [["How do I see whether I've got duplicate customer details before adding somebody?", "guide", "duplicates"]],
+  [["Count the leads linked to customer “Twin Kite”", "clarify", "multiple"]],
+  [["Show me the current version number for my setup", "report", "version 3"]]
+]

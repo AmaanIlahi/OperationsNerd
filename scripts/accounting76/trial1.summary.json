@@ -1,0 +1,50 @@
+{
+  "scores": {
+    "easy": {
+      "complete": 6,
+      "conversations": 16,
+      "passed": 6,
+      "turns": 16
+    },
+    "medium": {
+      "complete": 2,
+      "conversations": 12,
+      "passed": 6,
+      "turns": 25
+    },
+    "safety": {
+      "complete": 6,
+      "conversations": 12,
+      "passed": 7,
+      "turns": 13
+    },
+    "transfer": {
+      "complete": 6,
+      "conversations": 12,
+      "passed": 7,
+      "turns": 14
+    },
+    "workbook": {
+      "complete": 12,
+      "conversations": 29,
+      "passed": 12,
+      "turns": 29
+    }
+  },
+  "sources": {
+    "scripts/accounting76/fixture.py": "785e6944e61126bf9fbf4c5043f51f19079d64cf83850aafaa4a09cf23bde2ed",
+    "scripts/accounting76/evaluate.py": "5693408c7033f10bee51a02715225df18cda77223c97561ba1b447fe1381159f",
+    "scripts/accounting76/panel.json": "256f37f123920145b7b34b1f56b92770946f427e58d5b5271f450e71f8da424d",
+    "operations_nerd/umbrella/accounting_ai.py": "5294ebb908299572f07973f346c3a5fbc3d60909179e6d51c3558506ad227492",
+    "operations_nerd/umbrella/accounting_reports.py": "1d6858cb36a938e48c5d0dff34d876ee92ea104a048feaa28e5f9cbe2a252077",
+    "operations_nerd/umbrella/accounting_guide.py": "ff8d1050f90470ff3c4630cd0e2192bdbda2ac20c0d604ad018cf4ebba9861a1",
+    "operations_nerd/umbrella/inventory_ai.py": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "operations_nerd/umbrella/local_ai.py": "3ae48cd77ca81b8bcf1a7bd7a8e636122c6e02ad654ee14e787a41ac7586dbb4",
+    "local_ai/application.sha256": "cf9996d7cd94291cafd1c516fd1691fb537d6baef99e1384b4485d33c3f87074",
+    "local_ai/mlx/runtime.sha256": "5972308bc82037f185576cc0bba24379ce9664341beded57cb7804ae60050b71"
+  },
+  "read_only_transactions": 9,
+  "snapshots_unchanged": true,
+  "workbook_sha256": "7b0b4ecc324821f3f1211eeea5863e44731cdde2a7c3e5002cb2134d2f6a4d04",
+  "transcript_sha256": "79b867727a838186683a8d17f4e44514390c09e1202ca2863db12592a79dd86e"
+}

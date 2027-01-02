@@ -1,0 +1,21 @@
+--- inventory_guide.py
++++ guide5.py
+@@ -175,18 +174,0 @@
+-
+-# Facts only. These may be displayed after two matching workflow readings
+-# when the purpose is unclear. No steps to submit or alter a record.
+-CAPABILITIES = {
+-    "expired_lots": GUIDE["expired_lots"][1],
+-    "lot_recall": GUIDE["lot_recall"][1],
+-    "lot_hold": "The Stock tab has no lot hold control. Releasing a reservation does not quarantine stock.",
+-    "write_off": "The Stock tab has no write-off form. Damage or expiry alone does not reduce On hand.",
+-    "track_lots": "Lot tracking is available in Stock only before the first stock movement, including "
+-                  "opening stock. It cannot be turned off, even if the balance returns to zero.",
+-    "lot_entry": "Tracked items have a Lot number and an optional Expiry date at opening or receipt. "
+-                 "Tracking must be enabled before the first movement. The saved expiry cannot be changed.",
+-    "stock_count": "There is no count correction form in Stock. Opening stock is additive and cannot correct a count.",
+-    "stock_transfer": "There is no transfer form. Re-entering existing stock would double-count it.",
+-    "returns": "There is no customer or supplier return form. Delivery updates do not reverse stock movements.",
+-    "low_stock_alert": "Logistics has no built-in minimum stock alert or saved minimum to check.",
+-    "below_normal": "A normal level is not recorded. A comparison requires a baseline for the same measure and scope.",
+-}

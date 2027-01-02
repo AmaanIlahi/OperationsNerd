@@ -1,0 +1,16 @@
+[
+  [["Outstanding customer balances for the education sector", "clarify"]],
+  [["How much is due to manufacturers in the north?", "clarify"]],
+  [["What's owed by everyone whose terms are net thirty?", "clarify"]],
+  [["AR for our biggest client", "clarify"]],
+  [["How much cash came in from subscriptions in February 2024?", "clarify"]],
+  [["Give me the April 2024 operating result for the cafe division", "clarify"]],
+  [["Where do I record money that's come in against an existing sale?", "receipt"]],
+  [["Does uploading account activity settle the related invoices for me?", "import_bank"]],
+  [["I run a bike rental. How do I describe what I do to the app?", "business_setup"]],
+  [["How do we handle a customer asking for their money back?", "credit"]],
+  [["What did the books show for total cash as of 2024-02-29?", "cash:Feb"], ["Use 2024-03-01 instead", "cash:Mar1"]],
+  [["What was still owed to us by 2024-03-01?", "ar:Mar1"], ["And for our wholesale division?", "clarify"]],
+  [["How much profit did we book in Feb 2024?", "profit:Feb"], ["March 2024 please", "profit:Mar"]],
+  [["How much did outstanding vendor bills add up to at 2024-02-29?", "ap:Feb"]]
+]

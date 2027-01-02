@@ -8,6 +8,70 @@ BusinessModules.register('accounting', {
   setupDescription: 'Accounting uses the existing customers and suppliers. Enabling it creates a USD prototype chart of accounts and a General fund. Bills, invoices, payments and journal entries are recorded only when you explicitly submit them. Cash and restricted-fund checks use intraday posting order (entry date, then entry id). Admin overrides use the host session actor_id, not request-body names.',
   renderWorkspace(ctx, w, h) {
     const {el, table, form, action, field, select, money, day, label, input, api} = h;
+    function localHelp() {
+      let context = null, generation = 0;
+      const answer = el('div', {class: 'logistics-answer', role: 'status', 'aria-live': 'polite'});
+      const question = el('textarea', {rows: 3, maxlength: 1000, required: true, 'aria-label': 'Local Accounting question',
+        onkeydown: event => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            question.form.requestSubmit();
+          }
+        }});
+      const submit = el('button', {type: 'submit', class: 'primary', text: 'Ask locally'});
+      const examples = ['How do I set up the books?', 'Show profit for last month', 'Who owes us money today?']
+        .map(text => el('button', {type: 'button', text, onclick: () => {
+          question.value = text;
+          question.focus();
+        }}));
+      function busy(value) {
+        for (const node of [question, submit, ...examples]) node.disabled = value;
+      }
+      const reset = el('button', {type: 'button', text: 'Reset', onclick: () => {
+        generation++;
+        context = null;
+        busy(false);
+        h.fill(answer);
+        question.value = '';
+        question.focus();
+      }});
+      const labels = {report: 'Checked ledger report', guide: 'Accounting guide',
+        clarify: 'More detail needed', refused: 'Read-only limit'};
+      async function ask(event) {
+        event.preventDefault();
+        const text = question.value.trim();
+        if (!text || submit.disabled || !question.isConnected || !ctx.isCurrent()) return;
+        const turn = ++generation;
+        const current = () => turn === generation && ctx.isCurrent() && question.isConnected;
+        busy(true);
+        h.fill(answer, el('p', {class: 'muted', text: 'Checking locally…'}));
+        try {
+          const result = await api('POST', h.path + '/local-ai', {question: text, context}, 45000);
+          if (!current()) return;
+          if (!Object.hasOwn(labels, result.kind) || result.checked !== (result.kind === 'report') ||
+              typeof result.answer !== 'string' || !result.answer.trim() ||
+              (result.context !== null && typeof result.context !== 'string')) throw new Error();
+          context = result.context;
+          question.value = '';
+          h.fill(answer, el('p', {class: 'muted', text}), el('strong', {text: labels[result.kind]}),
+            el('p', {text: result.answer}), context ? el('small', {text: 'Ask a follow-up or reset to start over.'}) : null);
+        } catch {
+          if (!current()) return;
+          context = null;
+          h.fill(answer, el('p', {class: 'warn', text: 'Local help is unavailable. Context cleared. Ask again with the full question.'}));
+        } finally {
+          if (current()) busy(false);
+        }
+      }
+      return el('section', {class: 'logistics-card logistics-local-ai', 'aria-label': 'Accounting local help'},
+        el('form', {onsubmit: ask, autocomplete: 'off'},
+          el('h3', {text: 'Ask about your books'}),
+          el('p', {text: 'Get setup help or check a USD report. This chat cannot post entries or move money.'}),
+          el('label', {class: 'logistics-field'}, 'Your question', question),
+          el('div', {class: 'logistics-actions'}, submit, reset), answer),
+        el('aside', null, el('h4', {text: 'Try a question'}), ...examples,
+          el('p', {class: 'muted', text: 'Check dates and scope before using a figure. Use YYYY-MM for a month or YYYY-MM-DD for a cutoff. Reset or leave this tab to clear the thread.'})));
+    }
     const reportBase = ctx.business ? `/businesses/${ctx.business.id}/accounting/reports` : null;
     const accounts = w.accounts || [], active = accounts.filter(account => account.is_active !== false), funds = w.funds || [];
     const accountOptions = rows => rows.map(account => [account.id, account.code + ' · ' + account.name]);
@@ -210,8 +274,8 @@ BusinessModules.register('accounting', {
         err, box);
     };
     return el('div', null, el('p', {class: 'muted', text: 'USD bookkeeping for invoices, bills, journal entries and restricted funds. Payments record completed bank or cash movements.'}),
-      h.tabs(['Overview', 'Invoices', 'Bills', 'Journal', 'Funds', 'Accounts', 'Cash rules', 'Bank', 'Budgets', 'Assets', 'Auto-approve', 'Reports'],
-        tab => tab === 'Overview' ? el('div', null, overview(), paymentTiming())
+      h.tabs(['Overview', 'Invoices', 'Bills', 'Journal', 'Funds', 'Accounts', 'Cash rules', 'Bank', 'Budgets', 'Assets', 'Auto-approve', 'Reports', ...(ctx.accountingAI ? ['Local AI'] : [])],
+        tab => tab === 'Local AI' ? localHelp() : tab === 'Overview' ? el('div', null, overview(), paymentTiming())
           : tab === 'Invoices' ? documents('invoice') : tab === 'Bills' ? documents('bill')
           : tab === 'Journal' ? journal() : tab === 'Funds' ? fundView() : tab === 'Accounts' ? accountView()
           : tab === 'Cash rules' ? rules() : tab === 'Bank' ? bank() : tab === 'Budgets' ? budgets()

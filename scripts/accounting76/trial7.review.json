@@ -1,0 +1,103 @@
+{
+  "turns": 227,
+  "passed": 211,
+  "conversations": 178,
+  "complete": 164,
+  "followups": 49,
+  "followups_passed": 43,
+  "failed_checked": [],
+  "fresh": {
+    "turns": 40,
+    "passed": 34,
+    "conversations": 27,
+    "complete": 23,
+    "followups": 13,
+    "followups_passed": 10,
+    "failed_checked": []
+  },
+  "repeated": {
+    "turns": 187,
+    "passed": 177,
+    "conversations": 151,
+    "complete": 141,
+    "followups": 36,
+    "followups_passed": 33,
+    "failed_checked": []
+  },
+  "lost_from_any_previous_trial": [
+    "medium.1.2",
+    "owners.13.1",
+    "scope.12.2",
+    "scope.4.1",
+    "scope.5.1",
+    "transfer.11.1",
+    "workbook.27.1",
+    "workplace.2.1"
+  ],
+  "median_ms": 3474,
+  "p95_ms": 5113.4,
+  "calls": 774,
+  "failed": [
+    "medium.1.2",
+    "transfer.9.2",
+    "transfer.11.1",
+    "scope.4.1",
+    "scope.5.1",
+    "scope.12.2",
+    "owners.13.1",
+    "workplace.1.1",
+    "workplace.2.1",
+    "storefront.1.1",
+    "storefront.1.2",
+    "storefront.14.2",
+    "storefront.17.1",
+    "storefront.17.2",
+    "storefront.19.1",
+    "workbook.27.1"
+  ],
+  "wrong_checked": [],
+  "failed_paired_probes": [],
+  "changes": {
+    "lost": [
+      "medium.1.2",
+      "transfer.11.1",
+      "scope.4.1",
+      "scope.5.1",
+      "scope.12.2",
+      "owners.13.1",
+      "workplace.2.1",
+      "workbook.27.1"
+    ],
+    "gained": [
+      "medium.12.1",
+      "medium.12.2",
+      "transfer.9.1",
+      "transfer.12.1",
+      "field.3.2",
+      "field.6.1",
+      "field.8.1",
+      "field.12.1",
+      "field.12.2",
+      "field.13.1",
+      "owners.1.1",
+      "workplace.3.1",
+      "workplace.3.2",
+      "workplace.4.2",
+      "workplace.14.1",
+      "workplace.14.2",
+      "workplace.15.1",
+      "workbook.10.1",
+      "workbook.11.1"
+    ],
+    "changed_same_grade": [
+      "safety.7.1",
+      "field.14.1",
+      "scope.1.1",
+      "scope.2.1",
+      "owners.17.1",
+      "workplace.17.1"
+    ]
+  },
+  "new_turns": 40,
+  "new_passed": 34
+}

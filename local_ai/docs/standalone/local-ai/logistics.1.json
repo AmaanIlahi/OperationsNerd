@@ -1,0 +1,786 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "logisticsnerd-logistics.1",
+  "topics": [
+    {
+      "id": "learn.logistics",
+      "title": "Logistics",
+      "aliases": [
+        "logistics",
+        "what is logistics"
+      ],
+      "summary": "Logistics means moving and storing goods so the right items reach the right place on time.",
+      "example": "A shop orders mugs, counts them on arrival, puts them on a shelf and sends them to buyers.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.supply-chain",
+      "title": "Supply chain",
+      "aliases": [
+        "supply chain"
+      ],
+      "summary": "A supply chain connects the people and companies that make, move and sell a product.",
+      "example": "For a mug, that can include the clay supplier, factory, carrier and shop.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.procurement",
+      "title": "Procurement",
+      "aliases": [
+        "procurement",
+        "sourcing"
+      ],
+      "summary": "Procurement means finding suppliers, agreeing on terms and buying what you need.",
+      "example": "Compare price, quantity, quality and arrival date before you commit to a supplier.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.purchase-order",
+      "title": "Purchase order",
+      "aliases": [
+        "purchase order",
+        "po",
+        "purchase orders"
+      ],
+      "summary": "A purchase order tells a supplier what you want to buy and on what terms.",
+      "example": "It may list ten mugs at $2 each. You still need to check what actually arrives.",
+      "url": "https://www.odoo.com/documentation/14.0/applications/inventory_and_mrp/purchase/manage_deals/manage.html"
+    },
+    {
+      "id": "learn.sales-order",
+      "title": "Sales order",
+      "aliases": [
+        "sales order",
+        "customer order",
+        "sales orders",
+        "customer orders",
+        "sales order document"
+      ],
+      "summary": "A sales order records what a customer wants from you.",
+      "example": "A customer orders five mugs. You can fill that order from stock or buy more.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.goods-receipt",
+      "title": "Goods receipt",
+      "aliases": [
+        "goods receipt",
+        "receipt",
+        "goods received note",
+        "grn",
+        "receipts",
+        "goods receipts",
+        "receiving"
+      ],
+      "summary": "A goods receipt records what actually arrived, when it arrived and where you put it.",
+      "example": "If you ordered ten mugs and six arrived, record six. Check the four still due.",
+      "url": "https://www.odoo.com/slides/slide/inventory-basics-receive-and-store-stock-5316"
+    },
+    {
+      "id": "learn.packing-list",
+      "title": "Packing list",
+      "aliases": [
+        "packing list",
+        "packing slip"
+      ],
+      "summary": "A packing list describes what the sender says is in the shipment.",
+      "example": "Count the boxes and items. Compare them with the list and the purchase order. Report any difference.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.invoice",
+      "title": "Invoice",
+      "aliases": [
+        "invoice",
+        "supplier invoice"
+      ],
+      "summary": "An invoice asks for payment. It lists the charges.",
+      "example": "Match the items, quantities and prices to the purchase order and the receipt before you approve a bill.",
+      "url": "https://www.odoo.com/documentation/14.0/applications/inventory_and_mrp/purchase/manage_deals/manage.html"
+    },
+    {
+      "id": "learn.three-way-match",
+      "title": "Three-way match",
+      "aliases": [
+        "three way match",
+        "3 way match",
+        "three way matching"
+      ],
+      "summary": "Compare what you ordered, what you received and what the supplier billed.",
+      "example": "If the invoice says ten and the receipt says eight, investigate the two-unit difference.",
+      "url": "https://www.odoo.com/documentation/14.0/applications/inventory_and_mrp/purchase/manage_deals/manage.html"
+    },
+    {
+      "id": "learn.lead-time",
+      "title": "Lead time",
+      "aliases": [
+        "lead time",
+        "lead times",
+        "leadtime"
+      ],
+      "summary": "Lead time is the time from the start of a task to its finish. For purchases, measure from placing the order until the goods are ready to use.",
+      "example": "If you order on Monday and can use the goods on Thursday, that is three days. Include receiving delays.",
+      "url": "https://www.odoo.com/documentation/18.0/applications/inventory_and_mrp/inventory/warehouses_storage/replenishment/lead_times.html"
+    },
+    {
+      "id": "learn.safety-stock",
+      "title": "Safety stock",
+      "aliases": [
+        "safety stock",
+        "buffer stock",
+        "extra stock",
+        "safety inventory"
+      ],
+      "summary": "Safety stock is extra inventory for surprises, such as a late truck or a sudden rise in demand.",
+      "example": "If you expect to use 30 units before the next delivery and keep 5 extra, the buffer is 5 units.",
+      "url": "https://docs.oracle.com/cd/A60725_05/html/comnls/us/inv/roplan.htm"
+    },
+    {
+      "id": "learn.reorder-point",
+      "title": "Reorder point",
+      "aliases": [
+        "reorder point",
+        "reorder level",
+        "when to reorder",
+        "when should i reorder",
+        "when do i reorder"
+      ],
+      "summary": "The reorder point tells you when to buy more. A simple estimate is expected demand during lead time plus safety stock.",
+      "example": "You use 10 units a day. Delivery takes 3 days. Keep 5 extra. The trigger is 10 × 3 + 5 = 35 units. Include open orders and commitments when you check your stock position. You do not need to order 35 each time.",
+      "url": "https://docs.oracle.com/cd/A60725_05/html/comnls/us/inv/roplan.htm"
+    },
+    {
+      "id": "learn.eoq",
+      "title": "Economic order quantity",
+      "aliases": [
+        "eoq",
+        "economic order quantity"
+      ],
+      "summary": "This estimate balances the cost of placing orders against the cost of holding stock.",
+      "example": "Larger orders can reduce order frequency but take more space. Check supplier minimums and shelf life before using the estimate.",
+      "url": "https://docs.oracle.com/cd/A60725_05/html/comnls/us/inv/roplan.htm"
+    },
+    {
+      "id": "learn.moq",
+      "title": "Minimum order quantity",
+      "aliases": [
+        "moq",
+        "minimum order quantity",
+        "minimum order size"
+      ],
+      "summary": "This is the smallest quantity a supplier will sell in one order.",
+      "example": "If the minimum is 24 and you need 10, ask for a smaller pack or compare suppliers before buying extra.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.inventory-turnover",
+      "title": "Inventory turnover",
+      "aliases": [
+        "inventory turnover",
+        "stock turnover",
+        "inventory turns",
+        "inventory turnover ratio"
+      ],
+      "summary": "Turnover shows how often you use or sell your average inventory during a period.",
+      "example": "Divide the cost of goods sold by average inventory at cost. $12,000 divided by $3,000 gives four turns.",
+      "url": "https://www.ascm.org/topics/inventory-management/"
+    },
+    {
+      "id": "learn.stockout",
+      "title": "Stockout",
+      "aliases": [
+        "stockout",
+        "stock out",
+        "out of stock",
+        "stockouts"
+      ],
+      "summary": "A stockout means you have no usable units available to meet demand.",
+      "example": "Check whether units are reserved, on hold or due from a supplier before promising a date.",
+      "url": "https://www.ascm.org/topics/inventory-management/"
+    },
+    {
+      "id": "learn.cycle-count",
+      "title": "Cycle counting",
+      "aliases": [
+        "cycle count",
+        "cycle counting",
+        "cycle counts"
+      ],
+      "summary": "Count a small group of items regularly and compare the result with your records.",
+      "example": "Count shelf A today and shelf B tomorrow. Check recent stock movements before correcting a difference.",
+      "url": "https://www.odoo.com/documentation/saas-15.3/applications/inventory_and_mrp/inventory/management/inventory_adjustments/cycle_counts.html"
+    },
+    {
+      "id": "learn.physical-inventory",
+      "title": "Physical inventory",
+      "aliases": [
+        "physical inventory",
+        "stocktake",
+        "stocktaking",
+        "physical count"
+      ],
+      "summary": "A physical count checks the goods that are actually in storage.",
+      "example": "Count each item by location. Separate damaged units. Check recent receipts and shipments if totals differ.",
+      "url": "https://www.odoo.com/documentation/saas-15.3/applications/inventory_and_mrp/inventory/management/inventory_adjustments/cycle_counts.html"
+    },
+    {
+      "id": "learn.inventory-discrepancy",
+      "title": "Inventory discrepancy",
+      "aliases": [
+        "inventory discrepancy",
+        "stock discrepancy",
+        "count is wrong",
+        "stock doesn t match",
+        "missing stock"
+      ],
+      "summary": "A discrepancy is a difference between the count and the records.",
+      "example": "Count again. Check the item code, location, pack size, receipts, transfers and shipments. Avoid posting a second receipt to force a match.",
+      "url": "https://www.odoo.com/documentation/saas-15.3/applications/inventory_and_mrp/inventory/management/inventory_adjustments/cycle_counts.html"
+    },
+    {
+      "id": "learn.damaged-goods",
+      "title": "Damaged delivery",
+      "aliases": [
+        "damaged goods",
+        "arrived broken",
+        "damaged shipment",
+        "damaged items",
+        "damaged delivery"
+      ],
+      "summary": "Keep damaged units separate from usable stock. Document the condition and tell the person responsible for receiving.",
+      "example": "Count damaged and usable goods separately. Follow your receiving procedure. Ask the person in charge before making damaged units available to customers.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.putaway",
+      "title": "Putaway",
+      "aliases": [
+        "putaway",
+        "put away"
+      ],
+      "summary": "Putaway means moving received goods to their storage location.",
+      "example": "Confirm the item and shelf code. Record the location where you actually placed the goods.",
+      "url": "https://www.odoo.com/slides/slide/inventory-basics-receive-and-store-stock-5316"
+    },
+    {
+      "id": "learn.bin-location",
+      "title": "Warehouse location",
+      "aliases": [
+        "bin location",
+        "storage bin",
+        "warehouse location",
+        "destination location",
+        "stock location"
+      ],
+      "summary": "A location identifies where you keep an item inside a warehouse.",
+      "example": "Aisle 2, rack B, shelf 3 is more useful to a picker than “the warehouse”. Record the actual destination.",
+      "url": "https://www.odoo.com/slides/slide/inventory-basics-receive-and-store-stock-5316"
+    },
+    {
+      "id": "learn.lot-number",
+      "title": "Lot tracking",
+      "aliases": [
+        "lot number",
+        "batch number",
+        "lot tracking",
+        "batch tracking"
+      ],
+      "summary": "A lot number identifies a group of units made or received together.",
+      "example": "Use the printed lot number to trace which deliveries contained a particular batch.",
+      "url": "https://www.odoo.com/documentation/master/applications/inventory_and_mrp/inventory/product_management/product_tracking/lots.html"
+    },
+    {
+      "id": "learn.serial-number",
+      "title": "Serial number",
+      "aliases": [
+        "serial number",
+        "serial numbers"
+      ],
+      "summary": "A serial number is a unique code for one physical unit, such as a single device. Other units of the same model have different serial numbers.",
+      "example": "Five devices can share one batch number and have five different serial numbers.",
+      "url": "https://www.odoo.com/documentation/master/applications/inventory_and_mrp/inventory/product_management/product_tracking/serial_numbers.html"
+    },
+    {
+      "id": "learn.fifo",
+      "title": "First in, first out",
+      "aliases": [
+        "fifo",
+        "first in first out"
+      ],
+      "summary": "FIFO means using the oldest eligible stock first.",
+      "example": "If equal items arrive on Monday and Friday, pick the Monday stock first.",
+      "url": "https://www.odoo.com/documentation/17.0/applications/inventory_and_mrp/inventory/routes/strategies/removal.html"
+    },
+    {
+      "id": "learn.fefo",
+      "title": "First expired, first out",
+      "aliases": [
+        "fefo",
+        "first expired first out",
+        "first expiry first out"
+      ],
+      "summary": "FEFO means using the eligible stock with the earliest expiry date first.",
+      "example": "A new batch can expire before an older batch. Check dates and exclude expired or blocked goods.",
+      "url": "https://www.odoo.com/documentation/17.0/applications/inventory_and_mrp/inventory/routes/strategies/removal.html"
+    },
+    {
+      "id": "learn.lifo",
+      "title": "Last in, first out",
+      "aliases": [
+        "lifo",
+        "last in first out"
+      ],
+      "summary": "LIFO means taking the most recently stored units first.",
+      "example": "On a stack of identical durable goods, the last item added may be easiest to reach.",
+      "url": "https://www.odoo.com/documentation/17.0/applications/inventory_and_mrp/inventory/routes/strategies/removal.html"
+    },
+    {
+      "id": "learn.order-picking",
+      "title": "Order picking",
+      "aliases": [
+        "order picking",
+        "picking",
+        "pick list"
+      ],
+      "summary": "Picking means collecting the correct items for an order.",
+      "example": "A pick list gives the item, location and quantity. Check all three before packing.",
+      "url": "https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/shipping_receiving/daily_operations/delivery_three_steps.html"
+    },
+    {
+      "id": "learn.packing",
+      "title": "Packing",
+      "aliases": [
+        "packing",
+        "pack an order"
+      ],
+      "summary": "Packing means preparing the picked items for transport.",
+      "example": "Check the item count, protect fragile goods and match the shipping label to the order.",
+      "url": "https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/shipping_receiving/daily_operations/delivery_three_steps.html"
+    },
+    {
+      "id": "learn.cross-docking",
+      "title": "Cross-docking",
+      "aliases": [
+        "cross docking",
+        "cross dock",
+        "crossdocking"
+      ],
+      "summary": "Cross-docking moves incoming goods to outgoing transport with little or no storage.",
+      "example": "A pallet arrives at one door and goes straight to the truck at another door after checks.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.backorder",
+      "title": "Backorder",
+      "aliases": [
+        "backorder",
+        "back order",
+        "backorders",
+        "back orders",
+        "backordered"
+      ],
+      "summary": "A backorder is an order, or part of one, that you still owe the customer because the goods are unavailable.",
+      "example": "If the customer accepts six now out of ten, keep four open. Agree on a second delivery date.",
+      "url": "https://www.odoo.com/slides/slide/shipping-policy-7346"
+    },
+    {
+      "id": "learn.shipping-policy",
+      "title": "Shipping policy",
+      "aliases": [
+        "shipping policy",
+        "ship together",
+        "ship all at once",
+        "ship everything together",
+        "partial shipment",
+        "partial shipments"
+      ],
+      "summary": "A shipping policy tells you whether to wait for the full order or send available items first.",
+      "example": "One delivery can save freight costs. A partial shipment gets urgent items there sooner. Confirm the customer accepts separate deliveries.",
+      "url": "https://www.odoo.com/slides/slide/shipping-policy-7346"
+    },
+    {
+      "id": "learn.inbound-logistics",
+      "title": "Inbound logistics",
+      "aliases": [
+        "inbound logistics",
+        "inbound shipment",
+        "inbound"
+      ],
+      "summary": "Inbound logistics covers goods coming into your business.",
+      "example": "A delivery from your supplier is inbound. Count the items before updating stock.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.outbound-logistics",
+      "title": "Outbound logistics",
+      "aliases": [
+        "outbound logistics",
+        "outbound shipment",
+        "outbound"
+      ],
+      "summary": "Outbound logistics covers goods leaving your business for a customer.",
+      "example": "Pick, pack and check the order before handing it to the carrier.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.reverse-logistics",
+      "title": "Reverse logistics",
+      "aliases": [
+        "reverse logistics",
+        "customer returns",
+        "returned goods"
+      ],
+      "summary": "Reverse logistics deals with goods coming back after delivery.",
+      "example": "Identify the original order, inspect the return and decide whether the item can go back into usable stock.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.order-fulfillment",
+      "title": "Order fulfillment",
+      "aliases": [
+        "order fulfillment",
+        "order fulfilment",
+        "fulfillment",
+        "fulfilment"
+      ],
+      "summary": "Fulfillment is the work needed to complete a customer order.",
+      "example": "Check the order, set aside stock, pick and pack the goods, then ship and confirm delivery.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.last-mile",
+      "title": "Last mile",
+      "aliases": [
+        "last mile",
+        "final mile"
+      ],
+      "summary": "The last mile is the final part of a delivery to the recipient.",
+      "example": "The van trip from the local depot to your customer is the last mile.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.bill-of-lading",
+      "title": "Bill of lading",
+      "aliases": [
+        "bill of lading",
+        "bol",
+        "b l"
+      ],
+      "summary": "A bill of lading records goods handed to a carrier and details of their transport.",
+      "example": "Check the shipper, destination, package count and listed condition against the shipment.",
+      "url": "https://www.ups.com/us/en/support/glossary-of-terms"
+    },
+    {
+      "id": "learn.proof-of-delivery",
+      "title": "Proof of delivery",
+      "aliases": [
+        "proof of delivery",
+        "pod"
+      ],
+      "summary": "Proof of delivery is evidence that the carrier delivered a shipment.",
+      "example": "A signature, delivery photo or timestamp can help you investigate a missing package.",
+      "url": "https://www.ups.com/us/en/support/glossary-of-terms"
+    },
+    {
+      "id": "learn.eta",
+      "title": "Estimated arrival",
+      "aliases": [
+        "eta",
+        "estimated time of arrival",
+        "estimated arrival"
+      ],
+      "summary": "An ETA is the time a shipment is expected to arrive. It can change.",
+      "example": "Check the latest carrier update before you promise a delivery time.",
+      "url": "https://www.ups.com/us/en/support/glossary-of-terms"
+    },
+    {
+      "id": "learn.dimensional-weight",
+      "title": "Dimensional weight",
+      "aliases": [
+        "dimensional weight",
+        "volumetric weight",
+        "dim weight"
+      ],
+      "summary": "Dimensional weight lets a carrier price a parcel by its size. The carrier may bill for this weight if it exceeds the actual weight.",
+      "example": "A large box of pillows can cost more than a small heavy box. Use your carrier’s units and divisor to compare the two weights.",
+      "url": "https://www.ups.com/us/en/support/shipping-support/shipping-dimensions-weight"
+    },
+    {
+      "id": "learn.otif",
+      "title": "On time and in full",
+      "aliases": [
+        "otif",
+        "on time in full",
+        "on time and in full"
+      ],
+      "summary": "OTIF measures the share of orders delivered by the agreed time with all required quantities.",
+      "example": "If 18 of 20 orders meet both conditions, OTIF is 90%. Agree on the date and counting rules first.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.inventory",
+      "title": "Inventory",
+      "aliases": [
+        "inventory",
+        "stock",
+        "goods in stock"
+      ],
+      "summary": "Inventory is the goods and materials a business keeps to sell or use.",
+      "example": "A shop has 12 mugs on a shelf. It has promised 5 to a customer. All 12 are in stock, but only 7 are free if all are usable.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.warehouse",
+      "title": "Warehouse",
+      "aliases": [
+        "warehouse",
+        "warehouses"
+      ],
+      "summary": "A warehouse is a place where you receive, keep and prepare goods for delivery.",
+      "example": "The warehouse is the building. A location tells you which part of it holds the goods.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.supplier",
+      "title": "Supplier",
+      "aliases": [
+        "supplier",
+        "vendor",
+        "suppliers",
+        "vendors"
+      ],
+      "summary": "A supplier provides the goods or services you buy.",
+      "example": "If a pottery studio sells mugs to your shop, the studio is your supplier.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.customer",
+      "title": "Customer",
+      "aliases": [
+        "customer",
+        "buyer",
+        "customers"
+      ],
+      "summary": "A customer buys goods or services from you.",
+      "example": "Your shop buys mugs from a studio and sells them to a café. The café is your customer.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.carrier",
+      "title": "Carrier",
+      "aliases": [
+        "carrier",
+        "courier",
+        "carriers",
+        "shipping company"
+      ],
+      "summary": "A carrier moves goods from one place to another.",
+      "example": "Your supplier makes the mugs. The carrier brings the boxes to your shop.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.order",
+      "title": "Order",
+      "aliases": [
+        "order",
+        "orders"
+      ],
+      "summary": "An order is a request for goods or services. It tells you what someone wants and how much.",
+      "example": "You receive a sales order from a customer. You send a purchase order to a supplier.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.demand",
+      "title": "Demand",
+      "aliases": [
+        "demand",
+        "customer demand"
+      ],
+      "summary": "Demand is the quantity customers want over a period. In this app, submitted customer orders create demand.",
+      "example": "A customer orders 8 units. If 3 are already reserved for them and no others are on the way or shipped, 5 remain to buy.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.reservation",
+      "title": "Reservation",
+      "aliases": [
+        "reservation",
+        "reserved stock",
+        "reserved units",
+        "reserved",
+        "reservations"
+      ],
+      "summary": "A reservation sets aside goods for one order. They can still be on the shelf.",
+      "example": "If 4 of your 10 mugs are reserved, you can offer at most 6 to another customer.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.allocation",
+      "title": "Allocation",
+      "aliases": [
+        "allocation",
+        "allocations",
+        "purchase allocation"
+      ],
+      "summary": "An allocation assigns a quantity to a purpose. In Purchasing it links a purchase line to a customer line.",
+      "example": "You plan to buy 10 mugs. You can assign 6 to one customer and 4 to another. Reserve the goods when they arrive.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.on-hand",
+      "title": "On hand",
+      "aliases": [
+        "on hand",
+        "on hand quantity",
+        "stock on hand",
+        "on hand stock"
+      ],
+      "summary": "On hand means the quantity recorded at a location, including reserved units.",
+      "example": "If 5 are free and 3 are reserved with no other stock, 8 are on hand.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.available",
+      "title": "Available stock",
+      "aliases": [
+        "available stock",
+        "free stock",
+        "available inventory"
+      ],
+      "summary": "In LogisticsNerd, Available is the stock on hand minus reservations. Some of those units may be on hold or expired.",
+      "example": "If you have 8 on hand and 3 reserved, the display shows 5 available. Check whether all 5 can be used.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.shipment",
+      "title": "Shipment",
+      "aliases": [
+        "shipment",
+        "shipments",
+        "consignment"
+      ],
+      "summary": "A shipment is a group of goods that travel together to a destination.",
+      "example": "One order can have two shipments if some items leave now and the others leave next week.",
+      "url": "https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/shipping_receiving/daily_operations/delivery_three_steps.html"
+    },
+    {
+      "id": "learn.shipping",
+      "title": "Shipping",
+      "aliases": [
+        "shipping",
+        "dispatch",
+        "dispatching"
+      ],
+      "summary": "Shipping is the work of sending goods. Dispatch is the point when the goods leave.",
+      "example": "In LogisticsNerd, making a draft keeps the goods in stock. Dispatch removes the shipped units.",
+      "url": "https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/inventory/shipping_receiving/daily_operations/delivery_three_steps.html"
+    },
+    {
+      "id": "learn.delivery",
+      "title": "Delivery",
+      "aliases": [
+        "delivery",
+        "deliveries"
+      ],
+      "summary": "Delivery means the goods reached their destination. Dispatch means they left the sender.",
+      "example": "A truck leaves on Monday. The buyer gets the boxes on Tuesday. Record Tuesday as the delivery date.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.delivery-note",
+      "title": "Delivery note",
+      "aliases": [
+        "delivery note",
+        "delivery slip",
+        "delivery document"
+      ],
+      "summary": "A delivery note identifies goods sent to a recipient. It can carry a reference number for receiving.",
+      "example": "Match it to the purchase order and count the goods. Keep its number separate from your internal receipt number.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.receipt-number",
+      "title": "Receipt number",
+      "aliases": [
+        "receipt number",
+        "receipt id"
+      ],
+      "summary": "The receipt number identifies a delivery saved in your records. The supplier may use a different reference.",
+      "example": "In LogisticsNerd, a supplier document named KILN-101 might be saved as receipt #1. Keep both numbers.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.sku",
+      "title": "SKU",
+      "aliases": [
+        "sku",
+        "stock keeping unit",
+        "item code",
+        "product code"
+      ],
+      "summary": "A SKU is your own code for a product or variation. It stands for stock keeping unit.",
+      "example": "Give a blue mug and a red mug different codes, such as MUG-BLUE and MUG-RED.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.pallet",
+      "title": "Pallet",
+      "aliases": [
+        "pallet",
+        "pallets"
+      ],
+      "summary": "A pallet is a platform used to move or store goods together.",
+      "example": "A pallet with 8 cartons of 6 mugs each holds 48 mugs. Check which unit the order uses.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.unit",
+      "title": "Unit of measure",
+      "aliases": [
+        "unit of measure",
+        "uom",
+        "pack size",
+        "units of measure"
+      ],
+      "summary": "The unit of measure tells you what you count. It can be a piece, carton or kilogram.",
+      "example": "If you ordered individual mugs and received two boxes of six, enter 12 mugs.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.quote",
+      "title": "Supplier quote",
+      "aliases": [
+        "supplier quote",
+        "quotation",
+        "quote",
+        "vendor quote"
+      ],
+      "summary": "A quote is a supplier’s offer. Check the price, quantity, dates and how long the offer is valid.",
+      "example": "A price of $2 per mug for up to 10 mugs is different from a fixed price of $20 for a pack of 10.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.freight",
+      "title": "Freight",
+      "aliases": [
+        "freight",
+        "freight charges"
+      ],
+      "summary": "Freight can mean the goods being transported or the cost of moving them.",
+      "example": "A supplier may quote a price for the goods and list a separate freight charge.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    },
+    {
+      "id": "learn.tracking",
+      "title": "Tracking number",
+      "aliases": [
+        "tracking number",
+        "tracking reference",
+        "tracking id"
+      ],
+      "summary": "A carrier uses a tracking number to identify a package or shipment.",
+      "example": "Use the carrier’s site to check progress. LogisticsNerd records the reference and manual updates.",
+      "url": "https://www.ascm.org/learning-development/certifications-credentials/dictionary/"
+    }
+  ]
+}

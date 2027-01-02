@@ -1,0 +1,66 @@
+--- inventory_ai.py
++++ model7.py
+@@ -237,2 +237 @@
+-    if purpose in ('lookup', 'refine') and (topic == 'unknown' or
+-                                                (not found and topic in ('guide', 'follow_up'))):
++    if purpose in ('lookup', 'refine') and not found and topic in ('guide', 'unknown', 'follow_up'):
+@@ -256 +255 @@
+-        second = await decide(worker, BASIS, dict(previous=prior, question=marked), comparison=choices)
++        second = await decide(worker, BASIS, dict(question=marked), comparison=choices)
+@@ -296,0 +296,17 @@
++    prior_report = previous if previous and previous.report else None
++    try:
++        return await report(worker, request, bid, identity, scope, prior_report, prior, data, depth,
++                            found, marked, issue, topic, comparison)
++    except Clarify as error:
++        if comparison:
++            raise reports.UnboundNumber(str(error)) from error
++        raise
++
++
++async def report(worker, request, bid, identity, scope, prior_report, prior, data, depth,
++                 found, marked, issue, topic, comparison):
++    question = data['question']
++    if topic == 'follow_up':
++        if not prior_report:
++            raise Clarify('Please specify the inventory measure and the exact item name or SKU.')
++        topic = prior_report.report
+@@ -303,22 +318,0 @@
+-    try:
+-        plan, state = await plan_report(worker, request, scope.names, previous, data, found, marked, topic, comparison)
+-        if plan is None:
+-            hint = GUIDE[MISSING_HELP[state.topic]][1] + ' ' if state.topic in MISSING_HELP else ''
+-            return reply(hint + ITEM, context=pack(identity, state))
+-        await connected(request)
+-        answer = await run_in_threadpool(execute, request, bid, identity, plan)
+-        return reply(answer, 'report', pack(identity, state))
+-    except Clarify as error:
+-        if comparison:
+-            raise reports.UnboundNumber(str(error)) from error
+-        raise
+-
+-
+-async def plan_report(worker, request, names, previous, data, found, marked, topic, comparison):
+-    question, prior = data['question'], data['previous']
+-    prior_report = previous if previous and previous.report else None
+-    depth = previous.depth + 1 if previous else 1
+-    if topic == 'follow_up':
+-        if not prior_report:
+-            raise Clarify('Please specify the inventory measure and the exact item name or SKU.')
+-        topic = prior_report.report
+@@ -375 +369 @@
+-        unit = reports.normalize(reports.record(names, 'item', item)['unit'])
++        unit = reports.normalize(reports.record(scope.names, 'item', item)['unit'])
+@@ -382 +376 @@
+-    state = State(topic, item, location, depth, topic, earlier)
++    state = pack(identity, State(topic, item, location, depth, topic, earlier))
+@@ -386 +380,2 @@
+-        return None, state
++        hint = GUIDE[MISSING_HELP[topic]][1] + ' ' if topic in MISSING_HELP else ''
++        return reply(hint + ITEM, context=state)
+@@ -393 +388,4 @@
+-    return reports.Plan(topic, item, location, comparison).validate(names), state
++    plan = reports.Plan(topic, item, location, comparison).validate(scope.names)
++    await connected(request)
++    answer = await run_in_threadpool(execute, request, bid, identity, plan)
++    return reply(answer, 'report', state)

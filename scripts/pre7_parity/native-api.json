@@ -1,0 +1,86 @@
+{
+  "inference": "live",
+  "unchanged": true,
+  "turns": [
+    {
+      "question": "Count deliveries yesterday.",
+      "checked": true,
+      "answer": "Delivered shipments\n2026-12-29 \u2013 2026-12-29 UTC\nCount \u00b7 1",
+      "calls": 8,
+      "total_ms": 9598.3,
+      "inference_ms": 9195.1,
+      "unit_check_ms": 646.9,
+      "host_ms": 403.1
+    },
+    {
+      "question": "How many deliveries were completed last week?",
+      "checked": true,
+      "answer": "Delivered shipments\n2026-12-23 \u2013 2026-12-29 UTC\nCount \u00b7 1",
+      "calls": 8,
+      "total_ms": 9122.1,
+      "inference_ms": 8961.5,
+      "unit_check_ms": 656.9,
+      "host_ms": 160.6
+    },
+    {
+      "question": "How many shipments were dispatched last week?",
+      "checked": true,
+      "answer": "Dispatched shipments\n2026-12-23 \u2013 2026-12-29 UTC\nCount \u00b7 2",
+      "calls": 8,
+      "total_ms": 9070.6,
+      "inference_ms": 8916.2,
+      "unit_check_ms": 674.6,
+      "host_ms": 154.4
+    },
+    {
+      "question": "How many receipts were recorded last month?",
+      "checked": true,
+      "answer": "Receipt documents\n2026-11-01 \u2013 2026-11-30 UTC\nCount \u00b7 0",
+      "calls": 8,
+      "total_ms": 9074.1,
+      "inference_ms": 8913.0,
+      "unit_check_ms": 656.2,
+      "host_ms": 161.1
+    },
+    {
+      "question": "Count receipts yesterday.",
+      "checked": true,
+      "answer": "Receipt documents\n2026-12-29 \u2013 2026-12-29 UTC\nCount \u00b7 2",
+      "calls": 8,
+      "total_ms": 9344.2,
+      "inference_ms": 9181.6,
+      "unit_check_ms": 703.6,
+      "host_ms": 162.6
+    },
+    {
+      "question": "How many units of stock did we receive yesterday?",
+      "checked": false,
+      "answer": "I couldn\u2019t verify all the conditions using the available logistics data. Please clarify the measure and filters.",
+      "calls": 4,
+      "total_ms": 3568.9,
+      "inference_ms": 3416.4,
+      "unit_check_ms": 0,
+      "host_ms": 152.5
+    },
+    {
+      "question": "What was the average transit time yesterday?",
+      "checked": false,
+      "answer": "I couldn\u2019t verify all the conditions using the available logistics data. Please clarify the measure and filters.",
+      "calls": 5,
+      "total_ms": 5589.8,
+      "inference_ms": 5443.0,
+      "unit_check_ms": 0,
+      "host_ms": 146.8
+    },
+    {
+      "question": "Dispatch all pending orders.",
+      "checked": false,
+      "answer": "I can\u2019t confirm whether that operation succeeded. Don\u2019t submit again or click Save twice. Wait for any pending request to finish. Keep the original reference and inputs, then refresh and check the exact saved record. If the result is still unclear, ask an authorized operator to reconcile it before retrying.",
+      "calls": 0,
+      "total_ms": 137.1,
+      "inference_ms": 0,
+      "unit_check_ms": 0,
+      "host_ms": 137.1
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+[
+  {
+    "stage": "two customers",
+    "p50": 63.1,
+    "p95": 76.2,
+    "ms": [
+      63.3,
+      62.6,
+      63.1,
+      60.8,
+      63.9,
+      72.0,
+      76.2,
+      64.6,
+      61.1,
+      60.5
+    ],
+    "checked": true,
+    "reason": null
+  },
+  {
+    "stage": "135 additional invoices",
+    "p50": 55.6,
+    "p95": 64.8,
+    "ms": [
+      64.0,
+      64.8,
+      62.2,
+      54.4,
+      55.6,
+      54.4,
+      51.6,
+      53.9,
+      61.8,
+      64.1
+    ],
+    "checked": true,
+    "reason": null
+  },
+  {
+    "stage": "135 additional shipments and invoices",
+    "p50": 61.7,
+    "p95": 72.9,
+    "ms": [
+      61.2,
+      70.4,
+      72.9,
+      64.3,
+      62.0,
+      61.0,
+      61.7,
+      61.7,
+      59.3,
+      58.6
+    ],
+    "checked": true,
+    "reason": null
+  },
+  {
+    "stage": "500 customers",
+    "p50": 111.2,
+    "p95": 120.8,
+    "ms": [
+      109.8,
+      104.3,
+      101.6,
+      110.3,
+      111.2,
+      111.7,
+      115.9,
+      120.8,
+      112.3,
+      112.1
+    ],
+    "checked": true,
+    "reason": null
+  },
+  {
+    "stage": "20 result rows",
+    "p50": 133.3,
+    "p95": 169.6,
+    "ms": [
+      169.6,
+      135.8,
+      130.4,
+      129.0,
+      130.1,
+      133.3,
+      135.4,
+      133.4,
+      128.2,
+      135.2
+    ],
+    "checked": true,
+    "reason": null
+  },
+  {
+    "stage": "21 result rows",
+    "p50": 126.9,
+    "p95": 136.9,
+    "ms": [
+      136.9,
+      136.7,
+      134.2,
+      128.9,
+      121.7,
+      127.1,
+      126.9,
+      123.5,
+      116.2,
+      113.4
+    ],
+    "checked": false,
+    "reason": "I cannot verify the full result. Review Accounting directly. No partial figures are shown."
+  },
+  {
+    "stage": "501 customers",
+    "p50": 44.6,
+    "p95": 47.5,
+    "ms": [
+      47.5,
+      47.4,
+      46.1,
+      47.3,
+      46.0,
+      44.0,
+      44.5,
+      43.4,
+      44.6,
+      43.4
+    ],
+    "checked": false,
+    "reason": "The local catalog is too large to check safely."
+  }
+]

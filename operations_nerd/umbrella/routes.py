@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from typing import Literal
 
 from agentic import auth
-from umbrella import lifecycle
+from umbrella import lifecycle, local_ai
 
 router = APIRouter(prefix="/api/businesses/{business_id}")
 
@@ -67,7 +67,57 @@ def _call(fn, *args, **kwargs):
 @router.get("/nerds")
 def list_nerds(business_id: int, request: Request):
     account = auth.current_account(request)
-    return lifecycle.describe(account["id"], business_id)
+    result = lifecycle.describe(account["id"], business_id)
+    if local_ai.available(request):
+        result["local_ai"] = True
+        enabled = {n['id'] for n in result['nerds'] if n['status'] == 'enabled'}
+        if local_ai.combined_enabled() and {'logistics', 'accounting'} <= enabled:
+            result["combined_ai"] = True
+        if local_ai.hr_enabled():
+            result["hr_ai"] = True
+        if local_ai.accounting_enabled():
+            result["accounting_ai"] = True
+        if local_ai.crm_enabled():
+            result["crm_ai"] = True
+        if local_ai.inventory_enabled():
+            result["inventory_ai"] = True
+    return result
+
+
+@router.post("/logistics/combined/local-ai")
+async def combined_help(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload, combined=True)
+
+
+@router.post("/hr/local-ai")
+async def hr_help(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload, hr=True)
+
+
+@router.post("/accounting/local-ai")
+async def accounting_help(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload, accounting=True)
+
+
+@router.post("/crm/local-ai")
+async def crm_help(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload, crm=True)
+
+
+@router.post("/logistics/local-ai")
+async def local_analytics(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload)
+
+
+@router.post("/logistics/inventory/local-ai")
+async def inventory_analytics(business_id: int, request: Request, response: Response, payload: local_ai.Question):
+    response.headers["Cache-Control"] = "no-store"
+    return await local_ai.answer(request, business_id, payload, inventory=True)
 
 
 @router.post("/nerds/{nerd_id}/proposals", status_code=201)

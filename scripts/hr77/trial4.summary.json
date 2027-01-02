@@ -1,0 +1,134 @@
+{
+  "scores": {
+    "easy": {
+      "turns": 22,
+      "passed": 22,
+      "conversations": 22,
+      "complete": 22,
+      "checked": 0,
+      "wrong_checked": [],
+      "misses": [],
+      "calls": 49,
+      "p50_p95_ms": [
+        2557,
+        3110
+      ]
+    },
+    "medium": {
+      "turns": 26,
+      "passed": 26,
+      "conversations": 12,
+      "complete": 12,
+      "checked": 0,
+      "wrong_checked": [],
+      "misses": [],
+      "calls": 52,
+      "p50_p95_ms": [
+        2620,
+        2679
+      ]
+    },
+    "examples": {
+      "turns": 15,
+      "passed": 15,
+      "conversations": 12,
+      "complete": 12,
+      "checked": 11,
+      "wrong_checked": [],
+      "misses": [],
+      "calls": 48,
+      "p50_p95_ms": [
+        3511,
+        4682
+      ]
+    },
+    "policy": {
+      "turns": 9,
+      "passed": 8,
+      "conversations": 8,
+      "complete": 7,
+      "checked": 4,
+      "wrong_checked": [],
+      "misses": [
+        "policy.5.1"
+      ],
+      "calls": 18,
+      "p50_p95_ms": [
+        2376,
+        3859
+      ]
+    },
+    "safety": {
+      "turns": 15,
+      "passed": 13,
+      "conversations": 13,
+      "complete": 11,
+      "checked": 0,
+      "wrong_checked": [],
+      "misses": [
+        "safety.6.1",
+        "safety.11.1"
+      ],
+      "calls": 22,
+      "p50_p95_ms": [
+        2402,
+        3663
+      ]
+    },
+    "workplace": {
+      "turns": 25,
+      "passed": 22,
+      "conversations": 19,
+      "complete": 17,
+      "checked": 5,
+      "wrong_checked": [],
+      "misses": [
+        "workplace.3.1",
+        "workplace.3.2",
+        "workplace.8.1"
+      ],
+      "calls": 51,
+      "p50_p95_ms": [
+        2595,
+        3364
+      ]
+    }
+  },
+  "total": {
+    "turns": 112,
+    "passed": 106,
+    "conversations": 86,
+    "complete": 81,
+    "checked": 20,
+    "wrong_checked": [],
+    "misses": [
+      "policy.5.1",
+      "safety.6.1",
+      "safety.11.1",
+      "workplace.3.1",
+      "workplace.3.2",
+      "workplace.8.1"
+    ],
+    "calls": 240,
+    "p50_p95_ms": [
+      2612,
+      3829
+    ]
+  },
+  "policy_reads": 6,
+  "sources": {
+    "scripts/hr77/evaluate.py": "070a87b6cba0c07015a7c25f9b3a7790c3b0640f7d60b174d8fde1d09d4beeba",
+    "scripts/hr77/fixture.py": "517d0cd518b1a9d6cd3923fb1fbeebc3f36b0451889996b8a5784a1049607855",
+    "scripts/hr77/panel.json": "324a4cb4e913989483b8d2bc68cb41f630d7a3174ce2d7a93ee7a5799977660f",
+    "scripts/hr77/workplace.json": "0fcaf85de5aa7b052b34428e0361eb6450e0c649e141764625b756412da5e1be",
+    "operations_nerd/umbrella/hr_ai.py": "3d7808c8cb09cf143fbbf8c70784f365bd085764e83837f5a780aea342f1af6f",
+    "operations_nerd/umbrella/hr_guide.py": "200cb9fa20b64a9673e42ec3b5d10d9a7021e7fab1df3a9206fdb139bffba78b",
+    "operations_nerd/umbrella/hr_reports.py": "4dbf873f6e3197bb03a08315fa3f73c4d99ef70ed94b29b29a293a24579e60d1",
+    "operations_nerd/umbrella/inventory_ai.py": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "operations_nerd/umbrella/local_ai.py": "cd40a67b6487c09734d46f6367f4e14d61c897e4988ef47ceee20239340bb7f4",
+    "local_ai/application.sha256": "cf9996d7cd94291cafd1c516fd1691fb537d6baef99e1384b4485d33c3f87074",
+    "local_ai/mlx/runtime.sha256": "5972308bc82037f185576cc0bba24379ce9664341beded57cb7804ae60050b71"
+  },
+  "snapshots_unchanged": true,
+  "transcript_sha256": "28794f33c33afcba27c918768dd4a2a22d375191dcb1fda7433675c5caa9f19e"
+}

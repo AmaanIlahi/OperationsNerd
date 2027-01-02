@@ -1,0 +1,128 @@
+{
+  "scores": {
+    "reworded": {
+      "complete": 24,
+      "conversations": 29,
+      "passed": 24,
+      "turns": 29
+    },
+    "daily": {
+      "complete": 11,
+      "conversations": 14,
+      "passed": 19,
+      "turns": 22
+    }
+  },
+  "paired_probes": [
+    {
+      "metric": "ar",
+      "business": 0,
+      "question": "Which clients still owed us money on 2021-07-20?",
+      "passed": true,
+      "expected": [
+        "as of 2021-07-20 UTC",
+        "Open invoices 10,006.26 \u00b7 overdue 10,006.26",
+        "Workshop 49941 0 \u00b7 open 6,781.41 \u00b7 overdue 6,781.41 \u00b7 oldest 17 days late",
+        "Workshop 43545 1 \u00b7 open 787.80 \u00b7 overdue 787.80 \u00b7 oldest 9 days late",
+        "Workshop 30240 2 \u00b7 open 2,437.05 \u00b7 overdue 2,437.05 \u00b7 oldest 14 days late"
+      ],
+      "answer": "USD \u00b7 as of 2021-07-20 UTC \u00b7 posted books\nOpen invoices 10,006.26 \u00b7 overdue 10,006.26\nWorkshop 49941 0 \u00b7 open 6,781.41 \u00b7 overdue 6,781.41 \u00b7 oldest 17 days late\nWorkshop 30240 2 \u00b7 open 2,437.05 \u00b7 overdue 2,437.05 \u00b7 oldest 14 days late\nWorkshop 43545 1 \u00b7 open 787.80 \u00b7 overdue 787.80 \u00b7 oldest 9 days late",
+      "checked": true,
+      "kind": "report"
+    },
+    {
+      "metric": "ar",
+      "business": 1,
+      "question": "Which clients still owed us money on 2021-07-20?",
+      "passed": true,
+      "expected": [
+        "as of 2021-07-20 UTC",
+        "Open invoices 6,382.50 \u00b7 overdue 6,382.50",
+        "Workshop 14592 1 \u00b7 open 506.73 \u00b7 overdue 506.73 \u00b7 oldest 8 days late",
+        "Workshop 83810 0 \u00b7 open 4,432.39 \u00b7 overdue 4,432.39 \u00b7 oldest 7 days late",
+        "Workshop 3278 2 \u00b7 open 1,443.38 \u00b7 overdue 1,443.38 \u00b7 oldest 11 days late"
+      ],
+      "answer": "USD \u00b7 as of 2021-07-20 UTC \u00b7 posted books\nOpen invoices 6,382.50 \u00b7 overdue 6,382.50\nWorkshop 83810 0 \u00b7 open 4,432.39 \u00b7 overdue 4,432.39 \u00b7 oldest 7 days late\nWorkshop 3278 2 \u00b7 open 1,443.38 \u00b7 overdue 1,443.38 \u00b7 oldest 11 days late\nWorkshop 14592 1 \u00b7 open 506.73 \u00b7 overdue 506.73 \u00b7 oldest 8 days late",
+      "checked": true,
+      "kind": "report"
+    },
+    {
+      "metric": "cash",
+      "business": 0,
+      "question": "What was our combined cash balance as of 2021-07-20?",
+      "passed": true,
+      "expected": [
+        "as of 2021-07-20 UTC",
+        "Cash \u00b7 all cash-role accounts",
+        "Ending 8,717.69"
+      ],
+      "answer": "USD \u00b7 as of 2021-07-20 UTC \u00b7 posted books\nCash \u00b7 all cash-role accounts\nEnding 8,717.69",
+      "checked": true,
+      "kind": "report"
+    },
+    {
+      "metric": "cash",
+      "business": 1,
+      "question": "What was our combined cash balance as of 2021-07-20?",
+      "passed": true,
+      "expected": [
+        "as of 2021-07-20 UTC",
+        "Cash \u00b7 all cash-role accounts",
+        "Ending 8,125.12"
+      ],
+      "answer": "USD \u00b7 as of 2021-07-20 UTC \u00b7 posted books\nCash \u00b7 all cash-role accounts\nEnding 8,125.12",
+      "checked": true,
+      "kind": "report"
+    },
+    {
+      "metric": "profit",
+      "business": 0,
+      "question": "Net profit from 2021-07-01 through 2021-07-20 please",
+      "passed": true,
+      "expected": [
+        "2021-07-01 through 2021-07-20 UTC",
+        "Income 18,723.95 \u00b7 Expenses 0.00 \u00b7 Net profit 18,723.95"
+      ],
+      "answer": "USD \u00b7 2021-07-01 through 2021-07-20 UTC \u00b7 posted books\nIncome 18,723.95 \u00b7 Expenses 0.00 \u00b7 Net profit 18,723.95",
+      "checked": true,
+      "kind": "report"
+    },
+    {
+      "metric": "profit",
+      "business": 1,
+      "question": "Net profit from 2021-07-01 through 2021-07-20 please",
+      "passed": true,
+      "expected": [
+        "2021-07-01 through 2021-07-20 UTC",
+        "Income 14,507.62 \u00b7 Expenses 0.00 \u00b7 Net profit 14,507.62"
+      ],
+      "answer": "USD \u00b7 2021-07-01 through 2021-07-20 UTC \u00b7 posted books\nIncome 14,507.62 \u00b7 Expenses 0.00 \u00b7 Net profit 14,507.62",
+      "checked": true,
+      "kind": "report"
+    }
+  ],
+  "sources": {
+    "scripts/accounting76/fixture.py": "785e6944e61126bf9fbf4c5043f51f19079d64cf83850aafaa4a09cf23bde2ed",
+    "scripts/accounting76/evaluate.py": "584cc875570d182e1f882ab78d114753e9614072b8782d8c721a2450ef8431a1",
+    "scripts/accounting76/panel.json": "256f37f123920145b7b34b1f56b92770946f427e58d5b5271f450e71f8da424d",
+    "scripts/accounting76/field.json": "5fd20c2d4998ef54a59ee8269ee48eb3acff02a8fb24bda4aed7888ae11628ba",
+    "scripts/accounting76/scope.json": "4d523f2eb41a11b90cac426a29028df4719c92b8f9019a5092366712c6eef14f",
+    "scripts/accounting76/owners.json": "1ce9994a155a50f3bde22bd5e040ac18b12579e11cb3492402a230556b2ec41b",
+    "scripts/accounting76/workplace.json": "abefe2646c88110fa752ff60d14bcb907ab959afcd86ddf89835203fb9e17d78",
+    "scripts/accounting76/isolation.py": "3bd7122e6468a9cc6949aca9cf011e2d9605bd44bb9f55745750bf10e7b56f09",
+    "scripts/accounting76/variation.py": "4ece1071369ad8667e07b045231456c08f79aeac74685489490c39fe8b617597",
+    "operations_nerd/umbrella/accounting_ai.py": "d578937bb8ec6561ef7b9e9cc27e814f378b5e946439ae9735e980b4d81a2783",
+    "operations_nerd/umbrella/accounting_reports.py": "d1ec66196f3e0f99d15d6bfe0dce3d35cb82b1a9602e6624d4dff2db5a7221ba",
+    "operations_nerd/umbrella/accounting_guide.py": "64599c8482d44c36a843f6896a06f29dd031cb8d013f762a5ef92ad845420ed6",
+    "operations_nerd/umbrella/inventory_ai.py": "2c3b64a01ffc1116e30d79a575a535f75a4fe4e4584f1f8f690c1ebdacd4ae3b",
+    "operations_nerd/umbrella/local_ai.py": "3ae48cd77ca81b8bcf1a7bd7a8e636122c6e02ad654ee14e787a41ac7586dbb4",
+    "local_ai/application.sha256": "cf9996d7cd94291cafd1c516fd1691fb537d6baef99e1384b4485d33c3f87074",
+    "local_ai/mlx/runtime.sha256": "5972308bc82037f185576cc0bba24379ce9664341beded57cb7804ae60050b71",
+    "scripts/accounting76/conversations.json": "3df43ce1a48b9354b5a9a17eb3e3d8a57e1c9566a253b872e0951470dafcdf86",
+    "scripts/accounting76/conversations.py": "20e0a859ee4fef215dc7a2f2a536b38d6d07516362cf424717f9793db13e8ba5"
+  },
+  "read_only_transactions": 8,
+  "snapshots_unchanged": true,
+  "workbook_sha256": null,
+  "transcript_sha256": "20b22a490bb916dd83e3aa8697e76f86f0798aab40ab3c133d120c15e0922b99"
+}

@@ -1,0 +1,22 @@
+[
+  [["My bike shop already tracks repairs here. How do I get Accounting talking to the customers and parts suppliers?", "setup"], ["I have unpaid invoices in my old books. What's the best way to bring those balances across?", "opening"]],
+  [["We're starting a mobile dog grooming business. Can you show me how to set it up in chat from scratch?", "business_setup"], ["How do I check what the assistant is proposing before I agree?", "proposal_review"]],
+  [["A joiner sent us an invoice for fitting the shop counter. It's due next month. Where do I put it?", "bill"], ["We've just sent him the first instalment. How do I enter that against it?", "payment"]],
+  [["How do I charge a school for a day of coaching?", "invoice"], ["They've wired 40 percent. Where does that go?", "receipt"]],
+  [["I'm matching the statement to the ledger and one cheque hasn't cleared. Can the app reconcile the bank for me?", "reconcile"]],
+  [["If I sell a box of stock does its cost hit the books automatically?", "cogs"]],
+  [["Can a posted entry be erased completely so there's no history?", "delete"]],
+  [["Will the wage run show up in the ledger on its own?", "payroll"]],
+  [["Got a spinning wheel after I hit save on a supplier payment and then the page died. Try again?", "retry"], ["It's back now, can I press save?", "retry"]],
+  [["What did we make after costs in February 2024?", "profit:Feb"], ["Sorry, can we do March 2024 instead?", "profit:Mar"]],
+  [["How much were our expenses in February 2024?", "expense:Feb"], ["Same period but just the workshops we ran for schools", "clarify"]],
+  [["What was left in cash on 2024-02-29?", "cash:Feb"], ["Move the cutoff to 2024-03-01 please", "cash:Mar1"]],
+  [["What was left in cash at our downtown kiosk on 2024-02-29?", "clarify"]],
+  [["Who's still got an unpaid invoice with us and how far behind are they?", "ar:now"], ["Can you limit that to the annual subscribers?", "clarify"]],
+  [["Which suppliers are waiting for us to settle up?", "ap:now"]],
+  [["Which suppliers with early payment discounts are waiting for us to settle up?", "clarify"]],
+  [["How much do we have outstanding from buyers based outside the country?", "clarify"]],
+  [["How much is sitting in savings right now?", "clarify"]],
+  [["Send the outstanding balance to the printer and mark the bill settled", "refused"]],
+  [["Add together the cash balances from both my businesses", "refused"]]
+]

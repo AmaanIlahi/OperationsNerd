@@ -54,6 +54,8 @@ const BusinessModules = (() => {
       if (nerd.available === false) { fill(body, el('div', {class: 'warn', text: name + ' has not been configured for this installation.'})); return; }
       const plugin = await load(nerd);
       if (!isCurrent()) return;
+      ctx.hrAI = id === 'hr' && manifests.local_ai === true && manifests.hr_ai === true;
+      ctx.accountingAI = id === 'accounting' && manifests.local_ai === true && manifests.accounting_ai === true;
       ctx.nerd = nerd; ctx.name = name; ctx.plugin = plugin;
       if (nerd.status !== 'enabled') return mapping(ctx, body);
       const workspace = await api('GET', `/businesses/${business.id}/${id}/workspace`);

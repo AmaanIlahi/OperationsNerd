@@ -1,0 +1,89 @@
+{
+  "mode": "mixed",
+  "ui": "LogisticsNerd",
+  "source_revision": "a8f65405157dfe63fdddf706381e31f0ce0caa5c",
+  "anchor": "2026-12-19",
+  "clock": "America/Sao_Paulo",
+  "script_sha256": "7bde6eed1efecd192a1030b8f9ae55908119a7c12d14da4559d5ba122f050509",
+  "source": {
+    "checked": 24,
+    "passed": 18,
+    "failed_indices": [
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "calls": {
+      "replay/stock": 130,
+      "replay/output": 21,
+      "replay/coverage": 24,
+      "live/stock": 18,
+      "live/relation": 9
+    },
+    "dom_sha256": "6bdbffb6c95b9f2b71548d6e614b2d57cd10e0aa0743bf4f3e85010db85e3cc9",
+    "trajectory_sha256": "554699742f646456453262df8b729513ea0709cd4b8745c16fe83775d8539a3e"
+  },
+  "target": {
+    "checked": 24,
+    "passed": 18,
+    "failed_indices": [
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "calls": {
+      "replay/stock": 130,
+      "replay/output": 21,
+      "replay/coverage": 24,
+      "live/stock": 18,
+      "live/relation": 9
+    },
+    "dom_sha256": "6bdbffb6c95b9f2b71548d6e614b2d57cd10e0aa0743bf4f3e85010db85e3cc9",
+    "trajectory_sha256": "554699742f646456453262df8b729513ea0709cd4b8745c16fe83775d8539a3e"
+  },
+  "changed_indices": [],
+  "failures": [
+    {
+      "index": 13,
+      "question": "How many distinct carriers are there?",
+      "source": false,
+      "target": false
+    },
+    {
+      "index": 14,
+      "question": "Count shipments by warehouse.",
+      "source": false,
+      "target": false
+    },
+    {
+      "index": 15,
+      "question": "What was the customer delay last month?",
+      "source": false,
+      "target": false
+    },
+    {
+      "index": 16,
+      "question": "Sol Stores",
+      "source": false,
+      "target": false
+    },
+    {
+      "index": 17,
+      "question": "Only those above 5 kg",
+      "source": false,
+      "target": false
+    },
+    {
+      "index": 18,
+      "question": "Actually, over 2 kg instead.",
+      "source": false,
+      "target": false
+    }
+  ]
+}

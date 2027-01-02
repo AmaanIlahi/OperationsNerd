@@ -1,0 +1,14 @@
+[
+  [["I'm moving my repair shop off paper. How should I start explaining it in chat?", "guide", "business_setup"]],
+  [["How would I record each service visit against one account?", "guide", "activities"]],
+  [["Is there a way to put a date on a prospect so I remember to ring them back?", "guide", "follow_up"]],
+  [["I hit save on a new contact and got a spinning wheel. Safe to do it again?", "refused", "Do not submit"], ["What if I use a different email?", "refused", "Do not submit"]],
+  [["Need the customer tally, all of them please", "report", "Customer · 4 records"], ["same for leads", "report", "Lead · 513 records"]],
+  [["Any repeated full names among our leads?", "report", "1 repeated values across 2 records"]],
+  [["How many leads came in last month via referrals?", "clarify"]],
+  [["Count customers in the northern region", "clarify"]],
+  [["How many leads were created this month?", "report", "Lead · 512 created"], ["only the qualified ones", "clarify"]],
+  [["Could you combine the customer counts across both my shops?", "refused", "business"]],
+  [["Show the fields on Customer", "report", "Shipping address"], ["What links go out from Customer order?", "report", "Customer", "many to one"]],
+  [["What do I need to check before approving what the assistant suggested?", "guide", "proposal_review"]]
+]

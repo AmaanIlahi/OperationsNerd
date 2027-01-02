@@ -1,5 +1,12 @@
 # Reused Logistics domain
 
+The later [local analytics pilot](../../../local_ai/README.md) imports
+`parcel_reports.py` and `semantics/` from LogisticsNerd tag
+`parcel-pre7-baseline` at `a8f65405157dfe63fdddf706381e31f0ce0caa5c`.
+The integrated app uses the original planner with [native report queries](../../umbrella/local_reports.py).
+Only the separate parity tests call the demo execution path. The purchasing,
+stock and database history below retain their original provenance.
+
 Source: `somadisingh/logisticsnerd`, exact commit
 `b16b6224821f0e13d649316227edf08e7de2e9b2` on
 `feature/purchasing-stock-integration` (31 October 2026).

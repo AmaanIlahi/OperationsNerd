@@ -1,0 +1,14 @@
+[
+  [["Can you pull a member count for me?", "report", "Member · 1 record"], ["Sorry, classes instead", "report", "Class · 0 records"]],
+  [["What's mandatory when entering a member in our current setup?", "report", "Full name · text · required", "Email · email · optional"]],
+  [["How many members don't have a phone?", "report", "Phone missing · 1 of 1"], ["How about email?", "report", "Email missing · 1 of 1"]],
+  [["Break our members down by membership", "report", "Basic 0", "Premium 0", "Family 0", "missing 1"]],
+  [["Show the links out of Member", "report", "Home location", "many to one", "Attends", "many to many", "definition only"]],
+  [["Where do I record that somebody came in because of a flyer?", "guide", "add_field"]],
+  [["We have a mandatory waiver date for new members. How do we enforce that?", "guide", "required"]],
+  [["How do I change the name of a tab and keep all the records?", "guide", "rename"], ["Can we hide a field temporarily too?", "guide", "archive"]],
+  [["Could we keep several bookings per client, each with its own information?", "guide", "record_types"]],
+  [["I can't pick a class from the link on a member's form. Why?", "guide", "link_picker"]],
+  [["Count leads in the system", "report", "Lead · 0 records"], ["Switch to members added this month", "report", "Member · 1 created", "UTC"]],
+  [["Can you show me only active members who joined last winter?", "clarify"]]
+]

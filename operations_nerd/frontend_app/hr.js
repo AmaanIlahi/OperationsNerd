@@ -68,6 +68,79 @@ BusinessModules.register('hr', {
       el('div', {class: 'logistics-grid'},
         form('Add onboarding task', {staff_id: select('Employee', staffOptions(active)), title: text('Task'), due_date: field('Due date', 'date', {optional: true})}, 'add_onboarding_task'),
         form('Complete onboarding task', {task_id: select('Task', (w.onboarding_tasks || []).filter(task => task.status !== 'completed').map(task => [task.id, staffName(task.staff_id) + ' · ' + task.title]))}, 'complete_onboarding_task')));
-    return h.tabs(['Staff', 'Leave', 'Allowances', 'Shifts', 'Onboarding', 'History'], tab => tab === 'Staff' ? people() : tab === 'Leave' ? leave() : tab === 'Allowances' ? allowances() : tab === 'Shifts' ? shifts() : tab === 'Onboarding' ? onboarding() : history());
+    function localHelp() {
+      let context = null, generation = 0;
+      const answers = el('div', {class: 'logistics-answer', role: 'status', 'aria-live': 'polite'});
+      const question = el('textarea', {rows: 3, maxlength: 1000, required: true, 'aria-label': 'Local HR question',
+        onkeydown: event => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            if (!submit.disabled) question.form.requestSubmit();
+          }
+        }});
+      const submit = el('button', {type: 'submit', class: 'primary', text: 'Ask locally'});
+      const examples = [
+        'How do I bring a former employee back?',
+        'Can I approve time off if a shift overlaps?',
+        'With a 9 day balance and 1.5 days pending, how much is available?',
+        'What are the current settings for leave code annual?',
+      ].map(text => el('button', {type: 'button', text, onclick: () => {
+        question.value = text;
+        question.focus();
+      }}));
+      function busy(value) {
+        for (const control of [submit, question, ...examples]) control.disabled = value;
+      }
+      const reset = el('button', {type: 'button', text: 'Reset', onclick: () => {
+        ++generation;
+        context = null;
+        busy(false);
+        h.fill(answers);
+        question.value = '';
+        question.focus();
+      }});
+      const labels = {guide: 'HR guide', report: 'Checked result', clarify: 'More detail needed', refused: 'HR limits'};
+      async function ask(event) {
+        event.preventDefault();
+        const text = question.value.trim();
+        if (!text || submit.disabled || !question.isConnected || !ctx.isCurrent()) return;
+        const turn = ++generation;
+        const current = () => turn === generation && ctx.isCurrent() && question.isConnected;
+        busy(true);
+        h.fill(answers, el('p', {class: 'muted', text: 'Checking locally…'}));
+        try {
+          const result = await h.api('POST', h.path + '/local-ai', {question: text, context}, 45000);
+          if (!current()) return;
+          if (!Object.hasOwn(labels, result.kind) || result.checked !== (result.kind === 'report') ||
+              typeof result.answer !== 'string' || !result.answer.trim() ||
+              (result.context !== null && typeof result.context !== 'string')) throw new Error();
+          context = result.context;
+          question.value = '';
+          h.fill(answers, el('strong', {text: labels[result.kind]}), el('p', {text: result.answer}),
+            context ? el('small', {text: 'Ask a follow-up or reset to start over.'}) : null);
+        } catch {
+          if (!current()) return;
+          context = null;
+          h.fill(answers, el('p', {class: 'warn', text: 'Local HR help is unavailable. Context cleared. Ask again with the full question.'}));
+        } finally {
+          if (current()) {
+            busy(false);
+            question.focus();
+          }
+        }
+      }
+      return el('section', {class: 'logistics-card logistics-local-ai', 'aria-label': 'HR local help'},
+        el('form', {onsubmit: ask, autocomplete: 'off'},
+          el('h3', {text: 'Ask about HR'}),
+          el('p', {text: 'Get help with staff, leave, shifts and onboarding. Check a leave policy by code or calculate an example. This chat cannot read personnel records or save changes.'}),
+          el('label', {class: 'logistics-field'}, 'Your question', question),
+          el('p', {class: 'muted', text: 'Leave out names, IDs, private notes, health and pay details.'}),
+          el('div', {class: 'logistics-actions'}, submit, reset), answers),
+        el('aside', null, el('h4', {text: 'Try a question'}), ...examples,
+          el('p', {class: 'muted', text: 'Use your exact lowercase code from Allowances. For examples, use days, YYYY-MM-DD dates or 24-hour HH:MM times. Reset or leave this tab to clear the conversation.'})));
+    }
+    const tabs = {Staff: people, Leave: leave, Allowances: allowances, Shifts: shifts, Onboarding: onboarding, History: history};
+    if (ctx.hrAI) tabs['Local AI'] = localHelp;
+    return h.tabs(Object.keys(tabs), tab => tabs[tab]());
   },
 });

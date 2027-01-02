@@ -1,0 +1,60 @@
+{
+  "source": "a8f65405157dfe63fdddf706381e31f0ce0caa5c",
+  "lock": "51d87c6ed3159271d645032a522fc53acce8517b16e71efe27c08c2fd0b06533",
+  "base": "mlx-community/Ministral-3-8B-Instruct-2512-4bit",
+  "revision": "182f003f01daa75f9de0f2c4d379722fd0bc1c61",
+  "files": {
+    "model-00001-of-00002.safetensors": "0b7c0de8f4da647f054095add6d93c1cfdd7f7f38128ecb666ebace634169aa6",
+    "model-00002-of-00002.safetensors": "aa49bdcf4394ab16f0cbd45b750313978073f514da8b56e802ee3c7568b3a865",
+    "chat_template.jinja": "215fb003a8e13d40e26587f89951f26eac71bb32ddeac209bcbb8161df9e315f",
+    "config.json": "390032313a9203fb1dfadfadd75bdceb46ea5409878c88cf34b96cd3739d6f28",
+    "generation_config.json": "e0923390059f84a9180b00e5501778acc45ea9856cd7f2fd68208b360927c677",
+    "tokenizer.json": "286acad9b0e27fce778ac429763536accf618ccb6ed72963b6f94685e531c5c7",
+    "tokenizer_config.json": "b46cac455340bc4a5a785ead974c94e286268931820240ecfc847953db064083"
+  },
+  "original_tokenizer_config": "54b6ee53caf87c338527472386b6adcc4253bf48b93cc9c27fe1d25db4ff36fc",
+  "weights": {
+    "adapter_config.json": "621de5eb26c31eb5a134146b8cc1170bdfdc3dd534ec412b30de21ec8b1be3ee",
+    "adapters.safetensors": "e71b62a9ec3cf1c5b0c8d1fab1d09b14b6f968f02413a8f0c2251cf30c54b45a",
+    "output.npz": "2e1b1c100e7dcd26c6446a415902a0eacef993d895c7fd20ad9c79edb1b27fff",
+    "relation.npz": "4cb43436c09079c50a333e3ccba5df667dba2bed6877392839547c9b65c4c3ee"
+  },
+  "prompts": {
+    "duration": "86243b76c17509110f776aff8153465d4b11ed8c6f23dfc4bd5a44412e8edfd7",
+    "plan": "c7a13f61c5f8abe0b8703514ec4dfd9a5d885b216aaf59be67a63cd92af39138",
+    "relation": "22da4c6c9a671b3b4f07667a36f79eaab05e44acbc5f9056486c6afe7d40c4f9",
+    "verify": "831143580a93c9a81b05510934cea371627308192e8c37f4f1c320b5d179a88a",
+    "coverage": "45cea1a5d89ca1b32559d720b3a6f0a127bc027da9da72fc2c9b2fc0abfb14a7",
+    "output": "a94dc952d9147d6526893f183a21410063ada348219ad5f047a9825480c7f9ba",
+    "edit": "f1c3007ead38865030077ed861b9c80b2598a5073af252c4ae0681943f9dfb02"
+  },
+  "signatures": {
+    "output": [
+      "9efbd35258baf867eb9e288bc0402a2f091be4f538053231eca91a43bf4d4aa3"
+    ],
+    "coverage": [
+      "a144049d8364066ee7fed1180059073cb4577ee3c411765d108d217ded1edb4b",
+      "782034773f2ede6e5853a12dd5189fa39a3beaf2d911d976d3a9e9c24742618b"
+    ],
+    "relation": [
+      "0136788fa5e0df81fd25f892954774e037c8b31095d11125bdf2ca929e28c764"
+    ],
+    "edit": [
+      "7fd9467a4b66acb9020dc253b22a5b3adfc951e3bca25765a84087ef8d84d8c1"
+    ]
+  },
+  "versions": {
+    "mlx": "0.32.5",
+    "mlx-metal": "0.32.5",
+    "mlx-lm": "0.32.2",
+    "transformers": "5.26.0",
+    "tokenizers": "0.23.3",
+    "llguidance": "1.9.1",
+    "numpy": "2.5.5",
+    "safetensors": "0.8.0"
+  },
+  "static_prefixes": [
+    "29dbe0fabf74b8ae7150b3146d6370751a55b4635ef963b83d9c84a934e1b026",
+    "3da0bd2a207808bc86d72b44816b929e9ac7cc1037d58bc11b5f72a4b15bf844"
+  ]
+}

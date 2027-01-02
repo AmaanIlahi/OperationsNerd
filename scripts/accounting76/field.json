@@ -1,0 +1,18 @@
+[
+  [["I do garden care and send a bill at each visit. How should I explain the business in chat?", "business_setup"]],
+  [["Where do I enter a new subcontractor so I can select them on a bill?", "party"]],
+  [["Can I correct the amount on a vendor bill that's already posted?", "void"], ["Does that work after a part payment?", "void"]],
+  [["How can I apply VAT to a service charge on a customer invoice?", "tax"]],
+  [["Our support team entered a payment, but the network dropped before confirmation. Is it safe to start over?", "retry"]],
+  [["Approve the change to my chart and make the entry", "refused"]],
+  [["Do admins have to approve changing the cash rules?", "admin"]],
+  [["Do late customer payments that are now settled still appear anywhere?", "timing"]],
+  [["Give me cash on hand across the business at 2024-03-01", "cash:Mar1"], ["Sorry, go back to 2024-02-29", "cash:Feb"]],
+  [["How much did clients owe on 2024-03-05?", "ar:Mar5"], ["Rewind to 2024-02-29 instead", "ar:Feb"]],
+  [["Show expenses for 2024-02-01 through 2024-02-29", "expense:Feb"], ["Same window, revenue please", "income:Feb"]],
+  [["Give me the result after expenses for March 2024", "profit:Mar"], ["February 2024 instead please", "profit:Feb"]],
+  [["Which clients have unpaid balances right now?", "ar:now"]],
+  [["Just the overdue amount for our nonprofit customers", "clarify"]],
+  [["What was the balance in the savings account alone on 2024-02-29?", "clarify"]],
+  [["Cash movement from 2024-03-01 to 2024-02-28", "clarify"]]
+]

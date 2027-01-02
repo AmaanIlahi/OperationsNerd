@@ -1,0 +1,10 @@
+--- reports.py
++++ reports3.py
+@@ -24,4 +23,0 @@
+-
+-
+-class UnboundNumber(Clarify):
+-    """The request includes a number outside the matched record identifiers."""
+@@ -97 +93 @@
+-        raise UnboundNumber('I cannot verify that number, date or identifier. Use a current report and an exact item name or SKU.')
++        raise Clarify('I cannot verify that number, date or identifier. Use a current report and an exact item name or SKU.')

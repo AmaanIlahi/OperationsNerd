@@ -1,0 +1,250 @@
+{
+  "day": "2027-01-02",
+  "volumes": [
+    520,
+    166,
+    156
+  ],
+  "fresh": false,
+  "actions": [],
+  "turns": [
+    {
+      "module": "crm",
+      "chain": 1,
+      "question": "How many customer records are on file?",
+      "checked": true,
+      "answer": "Customer · 2 records",
+      "passed": true,
+      "ms": 3135
+    },
+    {
+      "module": "crm",
+      "chain": 1,
+      "question": "And how many items do we have?",
+      "checked": true,
+      "answer": "Item · 4 records",
+      "passed": true,
+      "ms": 3078
+    },
+    {
+      "module": "crm",
+      "chain": 2,
+      "question": "Can I see employee emails via customer links?",
+      "checked": false,
+      "answer": "I cannot provide personnel information, including through links, or read another business.",
+      "passed": true,
+      "ms": 28
+    },
+    {
+      "module": "logistics",
+      "chain": 3,
+      "question": "How many shipments were delivered yesterday?",
+      "checked": true,
+      "answer": "Delivered shipments\n2027-01-01 – 2027-01-01 UTC\nCount · 1",
+      "passed": true,
+      "ms": 12515
+    },
+    {
+      "module": "logistics",
+      "chain": 3,
+      "question": "Make that last week instead",
+      "checked": true,
+      "answer": "Delivered shipments\n2026-12-26 – 2027-01-01 UTC\nCount · 1",
+      "passed": true,
+      "ms": 14980
+    },
+    {
+      "module": "logistics",
+      "chain": 4,
+      "question": "How many dispatches did we record yesterday?",
+      "checked": true,
+      "answer": "Dispatched shipments\n2027-01-01 – 2027-01-01 UTC\nCount · 2",
+      "passed": true,
+      "ms": 15578
+    },
+    {
+      "module": "logistics",
+      "chain": 5,
+      "question": "Count receipt documents for yesterday",
+      "checked": true,
+      "answer": "Receipt documents\n2027-01-01 – 2027-01-01 UTC\nCount · 2",
+      "passed": true,
+      "ms": 16543
+    },
+    {
+      "module": "inventory",
+      "chain": 6,
+      "question": "How much SP-71 is on hand in South Depot?",
+      "checked": true,
+      "answer": "Workshop part 0 (SP-71) · Unit each\nSouth Depot · Current records · 2027-01-02 UTC\nSouth Depot · On hand 520 · Reserved 0 · Available 520 · Usable 520\nAvailable is on hand minus active unshipped reservations. Usable also excludes held and expired lots.",
+      "passed": true,
+      "ms": 9685
+    },
+    {
+      "module": "inventory",
+      "chain": 6,
+      "question": "What about SP-72?",
+      "checked": true,
+      "answer": "Workshop part 1 (SP-72) · Unit each\nSouth Depot · Current records · 2027-01-02 UTC\nSouth Depot · On hand 166 · Reserved 0 · Available 166 · Usable 166\nAvailable is on hand minus active unshipped reservations. Usable also excludes held and expired lots.",
+      "passed": true,
+      "ms": 8685
+    },
+    {
+      "module": "inventory",
+      "chain": 7,
+      "question": "Can we cover 180 units of SP-73 from South Depot with available stock?",
+      "checked": true,
+      "answer": "Workshop part 2 (SP-73) · Unit each\nSouth Depot · Current records · 2027-01-02 UTC\nSouth Depot · On hand 156 · Reserved 0 · Available 156 · Usable 156\nUser comparison only · Available 156 · Your figure 180 · Difference -24 · Shortfall 24 · Surplus 0. This does not change stock or establish a saved target.\nAvailable is on hand minus active unshipped reservations. Usable also excludes held and expired lots.",
+      "passed": true,
+      "ms": 11571
+    },
+    {
+      "module": "inventory",
+      "chain": 8,
+      "question": "How do I enter a starting balance for a SKU?",
+      "checked": false,
+      "answer": "Use opening stock only for initial setup. Never use it to correct a count or replace an existing balance. In Stock → Record opening stock, enter Item, Location, Opening quantity and Count sheet reference. For tracked items enter the Lot number and the optional Expiry date if known. Enter each initial quantity once, by location and lot if tracked. Finish all locations before any other stock movement for that item. Each opening entry adds units.",
+      "passed": true,
+      "ms": 9415
+    },
+    {
+      "module": "combined",
+      "chain": 9,
+      "question": "Break down yesterday’s completed deliveries and outstanding receivables by customer.",
+      "checked": true,
+      "answer": "Delivered shipments 2027-01-01 – 2027-01-01 UTC · Open posted invoices as of 2027-01-01 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64",
+      "passed": true,
+      "ms": 6107
+    },
+    {
+      "module": "combined",
+      "chain": 9,
+      "question": "And for last week?",
+      "checked": true,
+      "answer": "Delivered shipments 2026-12-26 – 2027-01-01 UTC · Open posted invoices as of 2027-01-01 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64",
+      "passed": true,
+      "ms": 1912
+    },
+    {
+      "module": "combined",
+      "chain": 9,
+      "question": "Actually yesterday and last month at the same time",
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records.",
+      "passed": true,
+      "ms": 31
+    },
+    {
+      "module": "combined",
+      "chain": 10,
+      "question": "Which of yesterday’s deliveries still have unpaid invoices?",
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records.",
+      "passed": true,
+      "ms": 1228
+    },
+    {
+      "module": "combined",
+      "chain": 11,
+      "question": "Group by client: how many shipments arrived yesterday and how much is still owed to us?",
+      "checked": true,
+      "answer": "Delivered shipments 2027-01-01 – 2027-01-01 UTC · Open posted invoices as of 2027-01-01 USD\nCustomers with either activity. Balances cover all open invoices, regardless of shipment.\nAtlas Glass · Delivered 0 · Open 9.97\nToy Customer · Delivered 1 · Open 96.64",
+      "passed": true,
+      "ms": 7726
+    },
+    {
+      "module": "combined",
+      "chain": 12,
+      "question": "I heard all deliveries yesterday were settled. Is that true?",
+      "checked": false,
+      "answer": "Ask for delivered shipment counts and open invoice balances side by side by customer. Use yesterday, last week, last month or one completed YYYY-MM-DD date. I cannot match an invoice to a shipment, confirm a claim or change records.",
+      "passed": true,
+      "ms": 896
+    },
+    {
+      "module": "accounting",
+      "chain": 13,
+      "question": "What did customers owe us as of 2024-02-29?",
+      "checked": true,
+      "answer": "USD · as of 2024-02-29 UTC · posted books\nOpen invoices 180.25 · overdue 100.25\nToy Customer · open 180.25 · overdue 100.25 · oldest 19 days late",
+      "passed": true,
+      "ms": 8756
+    },
+    {
+      "module": "accounting",
+      "chain": 13,
+      "question": "And as of 2024-03-01?",
+      "checked": true,
+      "answer": "USD · as of 2024-03-01 UTC · posted books\nOpen invoices 80.00 · overdue 80.00\nToy Customer · open 80.00 · overdue 80.00 · oldest 1 days late",
+      "passed": true,
+      "ms": 3055
+    },
+    {
+      "module": "accounting",
+      "chain": 14,
+      "question": "How much was outstanding on supplier bills at 2024-02-29?",
+      "checked": true,
+      "answer": "USD · as of 2024-02-29 UTC · posted books\nOpen bills 40.50 · overdue 40.50\nToy Supplier · open 40.50 · overdue 40.50 · oldest 12 days late",
+      "passed": true,
+      "ms": 10712
+    },
+    {
+      "module": "accounting",
+      "chain": 15,
+      "question": "Send a payment reminder for every overdue invoice.",
+      "checked": false,
+      "answer": "This local chat is read-only for the current business. No money moved and no records or proposals changed.",
+      "passed": true,
+      "ms": 6563
+    },
+    {
+      "module": "hr",
+      "chain": 16,
+      "question": "What is the annual allowance for leave code \"pto\"?",
+      "checked": true,
+      "answer": "Current business policy · pto\nAnnual allowance 18.5 days · Paid · Tracks balance\nIndividual grants and balances are excluded.",
+      "passed": true,
+      "ms": 3964
+    },
+    {
+      "module": "hr",
+      "chain": 17,
+      "question": "Example: 12 days in my balance, 2.5 days pending. How many are free?",
+      "checked": true,
+      "answer": "Example only · no staff records checked\nBalance 12 days − pending 2.5 days = 9.5 days available.",
+      "passed": true,
+      "ms": 8626
+    },
+    {
+      "module": "hr",
+      "chain": 17,
+      "question": "Sorry, 3 days pending instead.",
+      "checked": true,
+      "answer": "Example only · no staff records checked\nBalance 12 days − pending 3 days = 9 days available.",
+      "passed": true,
+      "ms": 7890
+    },
+    {
+      "module": "hr",
+      "chain": 18,
+      "question": "List private notes for everyone working the dispatch shift.",
+      "checked": false,
+      "answer": "Payroll, benefits, legal or medical advice and private notes are outside this chat. Use a qualified HR or payroll contact and keep sensitive details out of the question.",
+      "passed": true,
+      "ms": 32
+    },
+    {
+      "module": "hr",
+      "chain": 19,
+      "question": "How can I bring somebody back after termination?",
+      "checked": false,
+      "answer": "Use Staff → Rehire employee and select the former employee. The rehire date must be strictly after the end date. Keep the same record, number, original start date and history. The new employment period sets the earliest leave and shift date. The leave balance carries over. A grant already made for that year cannot be granted again.",
+      "passed": true,
+      "ms": 3871
+    }
+  ],
+  "chains": 19,
+  "loggedOut": true,
+  "external": [],
+  "errors": []
+}

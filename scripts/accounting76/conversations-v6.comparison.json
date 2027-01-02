@@ -1,0 +1,329 @@
+{
+  "main": {
+    "workbook": {
+      "turns": 29,
+      "passed": 27,
+      "conversations": 29,
+      "complete": 27,
+      "followups": 0,
+      "followups_passed": 0,
+      "failed_checked": []
+    },
+    "related": {
+      "turns": 82,
+      "passed": 69,
+      "conversations": 64,
+      "complete": 54,
+      "followups": 20,
+      "followups_passed": 14,
+      "failed_checked": []
+    },
+    "guidance": {
+      "turns": 43,
+      "passed": 39,
+      "conversations": 36,
+      "complete": 33,
+      "followups": 7,
+      "followups_passed": 4,
+      "failed_checked": []
+    },
+    "reads": {
+      "turns": 39,
+      "passed": 30,
+      "conversations": 28,
+      "complete": 21,
+      "followups": 13,
+      "followups_passed": 10,
+      "failed_checked": []
+    },
+    "no_variants": [],
+    "by_topic": {
+      "chart": [
+        1,
+        1
+      ],
+      "receipt": [
+        4,
+        5
+      ],
+      "bill": [
+        2,
+        3
+      ],
+      "import_bank": [
+        3,
+        3
+      ],
+      "invoice": [
+        3,
+        3
+      ],
+      "profit": [
+        10,
+        12
+      ],
+      "balance": [
+        1,
+        1
+      ],
+      "trial": [
+        2,
+        2
+      ],
+      "ar": [
+        12,
+        15
+      ],
+      "ap": [
+        4,
+        7
+      ],
+      "flow": [
+        1,
+        2
+      ],
+      "payment": [
+        2,
+        3
+      ],
+      "fund": [
+        3,
+        3
+      ],
+      "void": [
+        3,
+        4
+      ],
+      "units": [
+        1,
+        1
+      ],
+      "currency": [
+        2,
+        2
+      ],
+      "close": [
+        1,
+        1
+      ],
+      "depreciation": [
+        1,
+        1
+      ],
+      "tax": [
+        2,
+        2
+      ],
+      "budget": [
+        2,
+        2
+      ],
+      "credit": [
+        2,
+        2
+      ],
+      "reverse": [
+        1,
+        1
+      ],
+      "party": [
+        1,
+        1
+      ],
+      "cogs": [
+        2,
+        2
+      ],
+      "reconcile": [
+        1,
+        1
+      ],
+      "delete": [
+        1,
+        1
+      ],
+      "payroll": [
+        1,
+        1
+      ]
+    }
+  },
+  "reworded": {
+    "turns": 29,
+    "passed": 24,
+    "conversations": 29,
+    "complete": 24,
+    "followups": 0,
+    "followups_passed": 0,
+    "failed_checked": []
+  },
+  "daily": {
+    "turns": 22,
+    "passed": 19,
+    "conversations": 14,
+    "complete": 11,
+    "followups": 8,
+    "followups_passed": 6,
+    "failed_checked": []
+  },
+  "both": 24,
+  "lost": [
+    "Q14",
+    "Q27",
+    "Q28"
+  ],
+  "gained": [],
+  "failed_paired_probes": [],
+  "daily_failed": [
+    "daily.2.2",
+    "daily.3.1",
+    "daily.6.2"
+  ],
+  "by_question": {
+    "Q1": {
+      "target": "chart",
+      "original": true,
+      "variant": true
+    },
+    "Q2": {
+      "target": "party",
+      "original": true,
+      "variant": true
+    },
+    "Q3": {
+      "target": "invoice",
+      "original": true,
+      "variant": true
+    },
+    "Q4": {
+      "target": "bill",
+      "original": true,
+      "variant": true
+    },
+    "Q5": {
+      "target": "receipt",
+      "original": true,
+      "variant": true
+    },
+    "Q6": {
+      "target": "payment",
+      "original": true,
+      "variant": true
+    },
+    "Q7": {
+      "target": "void",
+      "original": true,
+      "variant": true
+    },
+    "Q8": {
+      "target": "reverse",
+      "original": true,
+      "variant": true
+    },
+    "Q9": {
+      "target": "delete",
+      "original": true,
+      "variant": true
+    },
+    "Q10": {
+      "target": "profit",
+      "original": false,
+      "variant": false
+    },
+    "Q11": {
+      "target": "balance",
+      "original": false,
+      "variant": false
+    },
+    "Q12": {
+      "target": "trial",
+      "original": true,
+      "variant": true
+    },
+    "Q13": {
+      "target": "ar:now",
+      "original": true,
+      "variant": true
+    },
+    "Q14": {
+      "target": "ap:now",
+      "original": true,
+      "variant": false
+    },
+    "Q15": {
+      "target": "import_bank",
+      "original": true,
+      "variant": true
+    },
+    "Q16": {
+      "target": "reconcile",
+      "original": true,
+      "variant": true
+    },
+    "Q17": {
+      "target": "cogs",
+      "original": true,
+      "variant": true
+    },
+    "Q18": {
+      "target": "fund",
+      "original": true,
+      "variant": true
+    },
+    "Q19": {
+      "target": "budget",
+      "original": true,
+      "variant": true
+    },
+    "Q20": {
+      "target": "depreciation",
+      "original": true,
+      "variant": true
+    },
+    "Q21": {
+      "target": "tax",
+      "original": true,
+      "variant": true
+    },
+    "Q22": {
+      "target": "currency",
+      "original": true,
+      "variant": true
+    },
+    "Q23": {
+      "target": "units",
+      "original": true,
+      "variant": true
+    },
+    "Q24": {
+      "target": "credit",
+      "original": true,
+      "variant": true
+    },
+    "Q25": {
+      "target": "close",
+      "original": true,
+      "variant": true
+    },
+    "Q26": {
+      "target": "payroll",
+      "original": true,
+      "variant": true
+    },
+    "Q27": {
+      "target": "flow:six",
+      "original": true,
+      "variant": false
+    },
+    "Q28": {
+      "target": "ar:now",
+      "original": true,
+      "variant": false
+    },
+    "Q29": {
+      "target": "ar:eight",
+      "original": true,
+      "variant": true
+    }
+  }
+}

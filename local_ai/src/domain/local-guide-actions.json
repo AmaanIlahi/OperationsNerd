@@ -1,0 +1,23 @@
+{
+  "purchasing.allocate": {
+    "page": "/purchasing.html",
+    "kind": "allocation",
+    "form": "allocation",
+    "label": "Save allocation",
+    "fields": ["po_line_id", "demand_line_id", "quantity"]
+  },
+  "shipping.create-draft": {
+    "page": "/shipments.html",
+    "kind": "shipping",
+    "form": "create-shipment-form",
+    "label": "Create shipment draft",
+    "fields": ["shipment_number"]
+  },
+  "shipping.dispatch": {
+    "page": "/shipments.html",
+    "kind": "shipping",
+    "form": "dispatch-form",
+    "label": "Dispatch shipment",
+    "fields": ["carrier", "as_of", "tracking_ref", "label_ref"]
+  }
+}
